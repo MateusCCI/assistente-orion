@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Segredos (NUNCA commitar) — cobre .env, .env.save e parentes
+.env*
+!.env.example
+
+# Lixeira do projeto (protocolo de descarte)
+lixeira/
+
+# Privacidade: as conversas e os ROSTOS não vão para o git
+conversas/
+pessoas/
+
+# Scripts gerados por voz (conteúdo de runtime)
+scripts_gerados/
+
+# --- separacao de repositorios (2026-10-30) ---
+node_modules/
+.pnp/
+.pnp.js
+.next/
+dist/
+build/
+out/
+.turbo/
+*.tsbuildinfo
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+lixeira/
+.cache/
+.pytest_cache/
+.DS_Store
+Thumbs.db
+*.log
+supabase/.temp/

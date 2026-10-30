@@ -1,0 +1,61 @@
+"""Configurações do Orion: identidade, personalidade e ajustes.
+
+Tudo que pode mudar de um semestre pro outro mora aqui: nome,
+senha do dono, modelo do Gemini. As outras classes apenas LÊEM
+estes valores, nunca os repetem.
+"""
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Pasta raiz do projeto (este arquivo fica em orion/config.py)
+RAIZ = Path(__file__).resolve().parent.parent
+
+# Carrega variáveis do arquivo .env (chave da API, senha personalizada)
+load_dotenv(RAIZ / ".env")
+
+NOME = "Orion"
+
+# O que o professor chama por nome
+NOME_DO_DONO = os.getenv("ORION_DONO", "Mateus")
+
+# Como o Orion chama o dono nas respostas
+APELIDO_DO_DONO = "chefe"
+
+# Frase que identifica o dono (o "reconhecimento fácil" da spec).
+# Pode ser trocada no .env com ORION_SENHA.
+SENHA_DO_DONO = os.getenv("ORION_SENHA", "orion destravar")
+
+# Cérebro Agnes (preferido do dono) — caminho descoberto em 2026-10-27
+AGNES_API_KEY = os.getenv("AGNES_API_KEY", "")
+AGNES_BASE_URL = os.getenv("AGNES_BASE_URL", "https://api.agnes-ai.com/api/v1")
+AGNES_MODELO = os.getenv("AGNES_MODELO", "agnes-1")
+
+# A chave gratuita do Gemini vem de https://aistudio.google.com/apikey
+# (reconhecível pelo prefixo AIza — outros formatos são rejeitados)
+API_KEY = os.getenv("ORION_API_KEY", "")
+
+# Modelo gratuito do Gemini (pode ser trocado sem mexer nas classes)
+MODELO_GEMINI = "gemini-2.5-flash"
+
+# Qual voz preferir: "espeak" (offline) ou "google" (natural, online).
+# Se a preferida não estiver disponível, a fábrica escolhe outra.
+BOCA_PREFERIDA = os.getenv("ORION_VOZ", "google")
+
+# Pastas de dados do projeto
+PASTA_CONVERSAS = RAIZ / "conversas"
+PASTA_PESSOAS = RAIZ / "pessoas"
+PASTA_SCRIPTS = RAIZ / "scripts_gerados"
+
+# A personalidade define o "jeito de ser" das respostas
+PERSONALIDADE = (
+    f"Você é {NOME}, um assistente pessoal que vive no computador do seu dono, "
+    f"que se chama {NOME_DO_DONO} e você o trata pelo nome. Regras: responda "
+    "sempre em português do Brasil, com frases curtas e diretas, no máximo 3 "
+    "frases por resposta. Você tem um humor sutil de assistente de filme de "
+    "ficção científica: prestativo, levemente sarcástico, mas nunca "
+    "desrespeitoso. Não use emojis. Não se apresente em toda resposta. "
+    "Se não souber algo, admita sem inventar. Visitantes merecem educação, "
+    "mas não têm autorização de comando."
+)

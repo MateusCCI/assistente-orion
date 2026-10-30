@@ -1,0 +1,291 @@
+"""O maestro: junta todas as peças e orquestra a vida do Orion.
+
+Tudo entra por injeção de dependência (ouvidos, boca, cérebro,
+visão, banco, roteador, memória) — por isso os testes conseguem
+montar um Orion inteiro com peças falsas, sem áudio e sem câmera.
+"""
+from abc import ABC, abstractmethod
+
+from .banco_pessoas import BancoDePessoas
+from .boca import Boca
+from .cerebro import Cerebro
+from .memoria import Memoria
+from .ouvidos import Ouvidos
+from .reconhecedor import ReconhecedorDono
+from .roteador import Roteador
+from .visao import Visao, VisaoCega
+
+DESPEDIDAS = {
+    "tchau", "tchau orion", "até logo", "ate logo", "até mais", "ate mais",
+    "encerra", "encerrar", "encerra orion", "desliga", "desligar",
+    "desliga orion", "sai", "sair", "fecha", "sessão encerrada",
+}
+
+
+class ObservadorDoOrion(ABC):
+    """Contrato do padrão Observer: quem quiser assistir aos eventos
+    do Orion (janela, arquivador, teste...) implementa esta classe."""
+
+    @abstractmethod
+    def ao_evento(self, evento: dict) -> None:
+        """Recebe eventos: estado, fala, presenca, bloqueio, microfone, camera."""
+
+
+class Assistente:
+    """Guarda as peças por COMPOSIÇÃO (TEM-UM) e orquestra o dia a dia."""
+
+    def __init__(
+        self,
+        ouvidos: Ouvidos,
+        boca: Boca,
+        cerebro: Cerebro,
+        reconhecedor: ReconhecedorDono,
+        roteador: Roteador,
+        memoria: Memoria,
+        visao: Visao,
+        banco: BancoDePessoas,
+        nome_do_dono: str,
+    ):
+        self.__ouvidos = ouvidos
+        self.__boca = boca
+        self.__cerebro = cerebro
+        self.__reconhecedor = reconhecedor
+        self.__roteador = roteador
+        self.__memoria = memoria
+        self.__visao = visao
+        self.__visao_real = visao
+        self.__visao_ativa = not isinstance(visao, VisaoCega)
+        self.__banco = banco
+        self.__dono = nome_do_dono
+        self.__observadores: list[ObservadorDoOrion] = []
+        self.__quem: str | None = None
+        self.__vista: str | None = None
+        self.__liberado = False
+        self.__login_por_senha = False
+        self.__aguardando_nome = False
+
+    # ---------------- eventos (Observer) ----------------
+
+    def adicionar_observador(self, observador: ObservadorDoOrion) -> None:
+        self.__observadores.append(observador)
+
+    def __emitir(self, tipo: str, **dados) -> None:
+        evento = {"tipo": tipo, **dados}
+        for observador in self.__observadores:
+            try:
+                observador.ao_evento(evento)
+            except Exception:
+                pass
+
+    # ---------------- estado geral ----------------
+
+    @property
+    def quem(self) -> str | None:
+        return self.__quem
+
+    @property
+    def liberado(self) -> bool:
+        return self.__liberado
+
+    @property
+    def aguardando_nome(self) -> bool:
+        return self.__aguardando_nome
+
+    @property
+    def visao_ativa(self) -> bool:
+        return self.__visao_ativa
+
+    @property
+    def tem_camera(self) -> bool:
+        return not isinstance(self.__visao_real, VisaoCega)
+
+    def alternar_camera(self) -> bool:
+        """Botão da janela: liga/desliga a visão (a câmera continua
+        viva lá trás; só paramos de OLHAR — religar é instantâneo)."""
+        if not self.tem_camera:
+            return False
+        self.__visao_ativa = not self.__visao_ativa
+        self.__visao = self.__visao_real if self.__visao_ativa else VisaoCega()
+        if not self.__visao_ativa:
+            self.__quem = None
+            self.__liberado = False
+            self.__aguardando_nome = False
+        self.__emitir("camera", ligada=self.__visao_ativa)
+        return self.__visao_ativa
+
+    def alternar_microfone(self) -> bool:
+        ligado = self.__ouvidos.alternar()
+        self.__emitir("microfone", ligado=ligado)
+        return ligado
+
+    def trocar_boca(self, boca: Boca) -> None:
+        """Seletor de voz da janela: troca a boca com o Orion ligado."""
+        self.__boca = boca
+
+    def escutar_clique(self) -> str:
+        """Modo janela: grava uma frase do microfone (botão FALAR)."""
+        return self.__ouvidos.escutar_clique()
+
+    def frame_da_camera(self):
+        """Frame atual pra janela desenhar (None se câmera desligada)."""
+        return self.__visao.frame() if self.__visao_ativa else None
+
+    # ---------------- fala ----------------
+
+    def __falar(self, texto: str) -> None:
+        self.__emitir("fala", texto=texto)
+        self.__boca.falar(texto)
+
+    # ---------------- presença (a janela chama no ticker) ----------------
+
+    def verificar_presenca(self) -> None:
+        """Regras de convivência entre senha e câmera:
+
+        - Quem está NA FRENTE da câmera manda (requisito do professor);
+        - Dono que sai da frente perde os comandos (logout automático);
+        - Login por SENHA só cai com despedida — usuário digitando
+          longe da câmera não pode ser deslogado por uma cadeira vazia.
+        """
+        if not self.__visao_ativa:
+            return
+        identidade = self.__visao.identificar()
+        if identidade == "desconhecido":
+            self.__vista = "desconhecido"
+            self.__emitir("presenca", quem="desconhecido")
+            if not self.__aguardando_nome and not self.__liberado:
+                self.__aguardando_nome = True
+                self.__quem = None
+                self.__falar("Vejo alguém que ainda não conheço. Como se chama?")
+            return
+        if identidade in ("ninguem", "sem_visao"):
+            self.__vista = None
+            self.__aguardando_nome = False
+            self.__emitir("presenca", quem=None)
+            if not self.__login_por_senha and self.__quem is not None:
+                self.__quem = None
+                self.__liberado = False
+            return
+        if identidade == self.__quem:
+            return
+        self.__vista = identidade
+        self.__aguardando_nome = False
+        self.__login_por_senha = False
+        self.__quem = identidade
+        self.__emitir("presenca", quem=identidade)
+        if self.__banco.eh_dono(identidade):
+            self.__liberado = True
+            self.__falar(f"Bem-vindo, {identidade}. Ao seu dispor.")
+        else:
+            self.__liberado = False
+            self.__falar(
+                f"Olá, {identidade}. Podemos conversar, "
+                f"mas comandos aqui são direito só do {self.__dono}."
+            )
+
+    # ---------------- o coração: processar uma frase ----------------
+
+    def processar(self, frase: str, origem: str = "voz") -> None:
+        frase = frase.strip()
+        if not frase:
+            return
+        self.__emitir("estado", valor="pensando")
+        if self.__eh_despedida(frase):
+            quem_saiu = self.__quem
+            self.__quem = None
+            self.__liberado = False
+            self.__login_por_senha = False
+            self.__aguardando_nome = False
+            self.__memoria.lembrar(quem_saiu or "alguém", frase)
+            self.__falar("Sessão encerrada. Até a próxima.")
+            self.__memoria.registrar_no_diario()
+            self.__emitir("estado", valor="dormindo")
+            return
+        if self.__aguardando_nome:
+            self.__cadastrar_visitante(frase)
+            self.__emitir("estado", valor="dormindo")
+            return
+        if self.__reconhecedor.eh_o_dono(frase):
+            self.__liberado = True
+            self.__login_por_senha = True
+            if not (self.__quem and self.__banco.eh_dono(self.__quem)):
+                self.__quem = self.__dono
+            self.__memoria.lembrar(self.__dono, frase)
+            self.__falar(f"Às ordens, {self.__dono}.")
+            self.__emitir("estado", valor="dormindo")
+            return
+        resposta = self.__responder_com_autorizacao(frase)
+        falante = self.__quem or ("dono" if self.__liberado else "anônimo")
+        self.__memoria.lembrar(falante, frase)
+        self.__memoria.lembrar("orion", resposta)
+        self.__memoria.registrar_no_diario()
+        self.__falar(resposta)
+        self.__emitir("estado", valor="dormindo")
+
+    def __responder_com_autorizacao(self, frase: str) -> str:
+        """Onde o professor enxerga o bloqueio: só o DONO comanda."""
+        if self.__liberado:
+            return self.__roteador.responder(frase, self.__memoria.historico)
+        visitante_conhecido = (
+            self.__quem is not None and not self.__banco.eh_dono(self.__quem)
+        )
+        if visitante_conhecido:
+            if self.__roteador.eh_ordem(frase):
+                self.__emitir("bloqueio", quem=self.__quem, texto=frase)
+                return (
+                    f"Comando negado, {self.__quem}. Executar programas, "
+                    f"pesquisas e scripts é direito exclusivo do {self.__dono}."
+                )
+            contexto = f"(Você está conversando com {self.__quem}, um visitante.) "
+            return self.__cerebro.responder(contexto + frase, self.__memoria.historico)
+        return (
+            "Não sei quem está falando comigo. Se apresente na câmera "
+            "ou diga a frase de destravar para se identificar."
+        )
+
+    def __cadastrar_visitante(self, frase: str) -> None:
+        """Fluxo do requisito: guarda o nome e a foto tirada sem perceber."""
+        retrato = self.__visao.ultimo_rosto()
+        if retrato is None:
+            self.__aguardando_nome = False
+            self.__falar("Perdi você da câmera. Volte depois pra tentar de novo.")
+            return
+        nome = " ".join(frase.title().split())
+        novo = self.__banco.adicionar(nome, retrato, dono=False)
+        self.__aguardando_nome = False
+        self.__quem = nome
+        self.__vista = nome
+        self.__emitir("presenca", quem=nome, novo=novo)
+        if novo:
+            self.__falar(
+                f"Prazer, {nome}. Guardei seu rosto; "
+                "da próxima vez vou te reconhecer."
+            )
+        else:
+            self.__falar(f"Você já estava na minha memória, {nome}.")
+        self.__memoria.lembrar(nome, "(se apresentou e foi cadastrado)")
+        self.__memoria.registrar_no_diario()
+
+    # ---------------- modos de operação ----------------
+
+    def ligar(self) -> None:
+        """Modo terminal: o loop original, pra testes e fallback."""
+        self.verificar_presenca()
+        self.__falar("Sistemas online. Diga a frase de destravar ou apareça na câmera.")
+        while True:
+            frase = self.__ouvidos.escutar()
+            if not frase:
+                continue
+            if self.__eh_despedida(frase):
+                self.__falar("Desligando os sistemas. Até a próxima.")
+                break
+            self.processar(frase)
+            self.verificar_presenca()
+        self.encerrar()
+
+    def encerrar(self) -> None:
+        arquivo = self.__memoria.registrar_no_diario()
+        print(f"\n(Conversas salvas em {arquivo})")
+
+    @staticmethod
+    def __eh_despedida(frase: str) -> bool:
+        return frase.lower().strip().rstrip("!.").strip() in DESPEDIDAS
