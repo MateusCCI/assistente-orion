@@ -1,0 +1,262 @@
+"""STT (Speech-to-Text) melhorado para o Orion.
+
+Suporta múltiplos backends:
+- whisper.cpp: Local, rápido, multilíngue, alta qualidade
+- vosk: Local, streaming, leve
+- google: Online, alta qualidade (fallback atual)
+- faster-whisper: Python wrapper do whisper.cpp com CTranslate2
+"""
+import os
+import tempfile
+import threading
+from abc import ABC, abstractmethod
+from pathlib import Path
+from typing import Optional, Callable
+
+
+class STTBackend(ABC):
+    """Interface para backends de STT."""
+
+    @abstractmethod
+    def transcribe(self, audio_file: str) -> str:
+        """Transcreve arquivo de áudio para texto."""
+        pass
+
+    @abstractmethod
+    def is_available(self) -> bool:
+        """Verifica se o backend está disponível."""
+        pass
+
+
+class GoogleSTT(STTBackend):
+    """STT via Google Speech Recognition (online)."""
+
+    def __init__(self, language: str = "pt-BR"):
+        self.language = language
+        self._sr = None
+        self._recognizer = None
+        self._init_sr()
+
+    def _init_sr(self) -> bool:
+        try:
+            import speech_recognition as sr
+            self._sr = sr
+            self._recognizer = sr.Recognizer()
+            return True
+        except ImportError:
+            return False
+
+    def is_available(self) -> bool:
+        return self._sr is not None
+
+    def transcribe(self, audio_file: str) -> str:
+        if not self.is_available():
+            return ""
+
+        try:
+            with self._sr.AudioFile(audio_file) as source:
+                audio = self._recognizer.record(source)
+            return self._recognizer.recognize_google(audio, language=self.language)
+        except self._sr.UnknownValueError:
+            return ""
+        except self._sr.RequestError:
+            return ""
+        except Exception:
+            return ""
+
+
+class VoskSTT(STTBackend):
+    """STT via Vosk (offline, streaming).
+
+    Instalação: pip install vosk
+    Modelo: baixar de https://alphacephei.com/vosk/models
+    """
+
+    def __init__(self, model_path: str = None, language: str = "pt"):
+        self._model = None
+        self._rec = None
+        self._model_path = model_path or os.environ.get("VOSK_MODEL_PATH")
+        self._init_model()
+
+    def _init_model(self) -> bool:
+        if not self._model_path or not os.path.exists(self._model_path):
+            return False
+
+        try:
+            from vosk import Model, KaldiRecognizer
+            self._model = Model(self._model_path)
+            self._rec = KaldiRecognizer(self._model, 16000)
+            return True
+        except ImportError:
+            print("(vosk não instalado - pip install vosk)")
+            return False
+        except Exception as e:
+            print(f"(erro ao carregar modelo Vosk: {e})")
+            return False
+
+    def is_available(self) -> bool:
+        return self._model is not None
+
+    def transcribe(self, audio_file: str) -> str:
+        if not self.is_available():
+            return ""
+
+        try:
+            import wave
+            import json
+
+            with wave.open(audio_file, "rb") as wf:
+                # Verifica formato
+                if wf.getnchannels() != 1 or wf.getsampwidth() != 2 or wf.getframerate() != 16000:
+                    return ""
+
+                self._rec.Reset()
+                while True:
+                    data = wf.readframes(4000)
+                    if len(data) == 0:
+                        break
+                    if self._rec.AcceptWaveform(data):
+                        pass
+
+                result = json.loads(self._rec.FinalResult())
+                return result.get("text", "")
+        except Exception:
+            return ""
+
+
+class WhisperCPPSTT(STTBackend):
+    """STT via whisper.cpp (offline, alta qualidade).
+
+    Requer: whisper.cpp compilado ou whisper-cpp-python
+    Modelos: tiny, base, small, medium, large
+    """
+
+    def __init__(self, model: str = "base", language: str = "pt"):
+        self.model = model
+        self.language = language
+        self._whisper = None
+        self._init_whisper()
+
+    def _init_whisper(self) -> bool:
+        # Tenta whisper-cpp-python primeiro
+        try:
+            from whisper_cpp_python import Whisper
+            self._whisper = Whisper.from_pretrained(f"ggml-{self.model}.bin")
+            return True
+        except ImportError:
+            pass
+
+        # Tenta whisper.cpp via subprocess
+        try:
+            import subprocess
+            result = subprocess.run(["whisper-cpp", "--help"], capture_output=True)
+            if result.returncode == 0:
+                self._whisper = "cli"
+                return True
+        except Exception:
+            pass
+
+        return False
+
+    def is_available(self) -> bool:
+        return self._whisper is not None
+
+    def transcribe(self, audio_file: str) -> str:
+        if not self.is_available():
+            return ""
+
+        try:
+            if self._whisper == "cli":
+                import subprocess
+                result = subprocess.run(
+                    ["whisper-cpp", "-m", f"ggml-{self.model}.bin",
+                     "-l", self.language, "-f", audio_file],
+                    capture_output=True, text=True, timeout=30
+                )
+                return result.stdout.strip()
+            else:
+                # whisper-cpp-python
+                segments = self._whisper.transcribe(audio_file)
+                return " ".join(s.text for s in segments)
+        except Exception:
+            return ""
+
+
+class FasterWhisperSTT(STTBackend):
+    """STT via faster-whisper (CTranslate2 + Whisper).
+
+    Mais rápido que whisper.cpp original, boa qualidade.
+    Instalação: pip install faster-whisper
+    """
+
+    def __init__(self, model: str = "base", language: str = "pt", device: str = "cpu"):
+        self.model = model
+        self.language = language
+        self.device = device
+        self._model = None
+        self._init_model()
+
+    def _init_model(self) -> bool:
+        try:
+            from faster_whisper import WhisperModel
+            self._model = WhisperModel(self.model, device=self.device, compute_type="int8")
+            return True
+        except ImportError:
+            print("(faster-whisper não instalado - pip install faster-whisper)")
+            return False
+        except Exception as e:
+            print(f"(erro ao carregar faster-whisper: {e})")
+            return False
+
+    def is_available(self) -> bool:
+        return self._model is not None
+
+    def transcribe(self, audio_file: str) -> str:
+        if not self.is_available():
+            return ""
+
+        try:
+            segments, _ = self._model.transcribe(
+                audio_file, language=self.language, beam_size=5
+            )
+            return " ".join(s.text for s in segments).strip()
+        except Exception:
+            return ""
+
+
+def criar_stt(preferencia: str = "auto") -> STTBackend:
+    """Fábrica: escolhe o melhor STT disponível.
+
+    Preferências:
+    - 'google' → Google STT (online)
+    - 'vosk' → Vosk (offline)
+    - 'whisper' / 'whisper-cpp' → whisper.cpp
+    - 'faster-whisper' → faster-whisper
+    - 'auto' → offline primeiro (faster-whisper > whisper > vosk), depois google
+    """
+    pref = preferencia.lower().strip()
+
+    backends = {
+        "google": GoogleSTT,
+        "vosk": VoskSTT,
+        "whisper": WhisperCPPSTT,
+        "whisper-cpp": WhisperCPPSTT,
+        "faster-whisper": FasterWhisperSTT,
+    }
+
+    if pref in backends:
+        stt = backends[pref]()
+        if stt.is_available():
+            return stt
+        print(f"({pref} não disponível, tentando próximo)")
+
+    if pref == "auto":
+        # Ordem: offline rápido > offline qualidade > online
+        for name in ["faster-whisper", "whisper-cpp", "vosk", "google"]:
+            stt = backends[name]()
+            if stt.is_available():
+                print(f"(usando STT: {name})")
+                return stt
+
+    # Fallback final: Google
+    return GoogleSTT()

@@ -4,6 +4,7 @@ Este arquivo é o balconista da fábrica: escolhe AS IMPLEMENTAÇÕES de
 cada peça e entrega o assistente pronto. Toda a lógica mora nas classes.
 """
 import argparse
+from pathlib import Path
 
 from orion.assistente import Assistente
 from orion.banco_pessoas import BancoDePessoas
@@ -31,6 +32,7 @@ from orion.memoria import Memoria
 from orion.ouvidos import Ouvidos
 from orion.reconhecedor import ReconhecedorAberto, ReconhecedorSenha
 from orion.roteador import Roteador
+from orion._skills_core import criar_registry
 from orion.visao import criar_visao
 
 
@@ -57,7 +59,8 @@ def montar_assistente(texto: bool, sem_voz: bool, eco: bool, aberto: bool) -> As
     banco = BancoDePessoas(PASTA_PESSOAS)
     visao = criar_visao(banco)
 
-    habilidades = [
+    # Skills clássicas (compatibilidade)
+    habilidades_classicas = [
         QueHorasSao(),
         AbrirCoisa(),
         TocarMusica(),
@@ -69,11 +72,19 @@ def montar_assistente(texto: bool, sem_voz: bool, eco: bool, aberto: bool) -> As
 
         from orion.habilidades.pesquisa import Pesquisar
 
-        habilidades.insert(3, Pesquisar(DDGS(), cerebro))
+        habilidades_classicas.insert(3, Pesquisar(DDGS(), cerebro))
     except Exception:
         print("(aviso: sem buscador web instalado — pesquisa desligada)")
 
-    roteador = Roteador(habilidades, cerebro)
+    # Novo sistema de Skills (plugins)
+    pasta_skills = Path(__file__).parent / "orion" / "skills"
+    skill_registry = criar_registry(cerebro=cerebro, pasta_skills=pasta_skills)
+    print(f"(Skills carregadas: {len(skill_registry.listar())})")
+
+    # Roteador híbrido: skills novas + clássicas
+    from orion.roteador import RoteadorHibrido
+    roteador = RoteadorHibrido(habilidades_classicas, cerebro, skill_registry)
+
     memoria = Memoria(PASTA_CONVERSAS)
 
     return Assistente(
