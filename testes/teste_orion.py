@@ -219,12 +219,22 @@ class TesteRoteador(unittest.TestCase):
 
 class TesteAssistenteFacial(unittest.TestCase):
     def testa_dono_reconhecido_pela_camera_e_chamado_pelo_nome(self):
+        """Câmera reconhece o dono e chama pelo nome, mas NÃO destrava automaticamente.
+        O dono precisa dizer a frase de destravar para comandar."""
         with tempfile.TemporaryDirectory() as pasta:
             orion, boca, _, _ = montar(
                 Path(pasta), VisaoFake([DONO]), com_dono=True
             )
             orion.verificar_presenca()
-            self.assertIn(f"Bem-vindo, {DONO}", boca.falas[-1])
+            # Câmera cumprimenta mas pede senha
+            self.assertIn(f"Olá, {DONO}", boca.falas[-1])
+            self.assertIn("frase de destravar", boca.falas[-1])
+            # Comando sem senha é negado
+            orion.processar("que horas são")
+            self.assertIn("Não sei quem está falando", boca.falas[-1])
+            # Com senha, libera
+            orion.processar("orion destravar")
+            self.assertIn(f"Às ordens, {DONO}", boca.falas[-1])
             orion.processar("que horas são")
             self.assertIn("Hoje é", boca.falas[-1])
 
@@ -305,15 +315,37 @@ class TesteAssistenteFacial(unittest.TestCase):
             orion.processar("que horas são")
             self.assertIn("Hoje é", boca.falas[-1])
 
-    def testa_dono_que_sai_da_frente_perde_os_comandos(self):
+    def testa_dono_que_sai_da_frente_nao_perde_comandos(self):
+        """Com novo comportamento: senha trava/destrava, câmera NÃO afeta login.
+        Dono diz senha -> liberado=True. Sai da frente -> continua liberado.
+        Só 'travar' ou despedida travar."""
         with tempfile.TemporaryDirectory() as pasta:
             orion, boca, _, _ = montar(
-                Path(pasta), VisaoFake([DONO, "ninguem"]), com_dono=True
+                Path(pasta), VisaoFake([DONO, "ninguem", "ninguem"]), com_dono=True
             )
+            # Câmera vê dono
             orion.verificar_presenca()
-            self.assertIn(f"Bem-vindo, {DONO}", boca.falas[-1])
+            self.assertIn(f"Olá, {DONO}", boca.falas[-1])
+            self.assertFalse(orion.liberado)  # ainda não liberado
+            
+            # Dono diz senha
+            orion.processar("orion destravar")
+            self.assertIn(f"Às ordens, {DONO}", boca.falas[-1])
+            self.assertTrue(orion.liberado)
+            
+            # Dono sai da frente (câmera vê ninguém)
             orion.verificar_presenca()
+            orion.verificar_presenca()
+            # Login NÃO cai por câmera vazia
+            self.assertTrue(orion.liberado)
+            orion.processar("que horas são")
+            self.assertIn("Hoje é", boca.falas[-1])
+            
+            # Comando explícito de travar
+            orion.processar("travar")
             self.assertFalse(orion.liberado)
+            orion.processar("que horas são")
+            self.assertIn("Não sei quem está falando", boca.falas[-1])
 
 
 if __name__ == "__main__":
