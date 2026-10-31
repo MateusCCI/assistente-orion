@@ -59,9 +59,12 @@ Flags: `--texto` (digita em vez de falar) · `--sem-voz` (só escrito) ·
 Agnes ──falha──► Gemini ──falha──► Eco (offline)
 ```
 `CerebroEmCascata` (Chain of Responsibility) tenta um a um. As chaves
-vivem no `.env` (fora do git). A chave da Gemini é a que começa com
-`AIza` (aistudio.google.com/apikey); a da Agnes é a da plataforma
-de mesmo nome — ajuste `AGNES_BASE_URL`/`AGNES_MODELO` lá se mudar.
+vivem no `.env` (fora do git). A chave da Gemini começa com `AIza`
+(formato antigo) ou `AQ.` (formato novo) — pegue em
+aistudio.google.com/apikey; a da Agnes é a da plataforma de mesmo nome
+— ajuste `AGNES_BASE_URL`/`AGNES_MODELO` lá se mudar. O modelo do Gemini
+vive em `config.py` (`gemini-flash-lite-latest`): o sufixo `-latest`
+poupa o projeto de quebrar quando o Google aposenta uma versão.
 
 ## O que ele entende
 

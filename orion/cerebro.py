@@ -118,8 +118,10 @@ class CerebroEmCascata(Cerebro):
 def criar_cerebro(config: dict) -> Cerebro:
     """Fábrica: monta a cascata com os cérebros que têm chave.
 
-    A chave do Gemini é a que começa com 'AIza' — se a linha do .env
-    trouxer outra coisa, o GeminiCerebro fica de fora até corrigirem.
+    A chave do Gemini tem dois formatos conhecidos: as antigas começam
+    com 'AIza' e as novas (chaves de API do Gemini) com 'AQ.'. Qualquer
+    um dos dois entra na cascata — se a chave estiver errada, quem avisa
+    é a própria cascata, tentando e caindo pro próximo cérebro.
     """
     cerebros: list[Cerebro] = []
     if config.get("agnes_api_key"):
@@ -132,7 +134,7 @@ def criar_cerebro(config: dict) -> Cerebro:
             )
         )
     gemini_key = config.get("gemini_api_key", "")
-    if gemini_key.startswith("AIza"):
+    if gemini_key.startswith(("AIza", "AQ.")):
         cerebros.append(
             GeminiCerebro(gemini_key, config["personalidade"], config["gemini_modelo"])
         )

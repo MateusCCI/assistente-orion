@@ -36,8 +36,13 @@ AGNES_MODELO = os.getenv("AGNES_MODELO", "agnes-1")
 # (reconhecível pelo prefixo AIza — outros formatos são rejeitados)
 API_KEY = os.getenv("ORION_API_KEY", "")
 
-# Modelo gratuito do Gemini (pode ser trocado sem mexer nas classes)
-MODELO_GEMINI = "gemini-2.5-flash"
+# Modelo gratuito do Gemini (pode ser trocado sem mexer nas classes).
+# "latest" aponta sempre pro modelo mais novo da família, então não
+# quebra quando o Google aposenta uma versão (ex: 2.5-flash saiu do ar).
+# Escolhi o LITE (2026-10-30): os modelos "flash" cheios andam devolvendo
+# 503/504 de sobrecarga; o lite responde na hora e basta pras respostas
+# curtas do Orion. Se um dia quiser mais capacidade, troque a linha.
+MODELO_GEMINI = "gemini-flash-lite-latest"
 
 # Qual voz preferir: "espeak" (offline) ou "google" (natural, online).
 # Se a preferida não estiver disponível, a fábrica escolhe outra.
