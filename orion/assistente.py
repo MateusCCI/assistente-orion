@@ -4,6 +4,7 @@ Tudo entra por injeção de dependência (ouvidos, boca, cérebro,
 visão, banco, roteador, memória) — por isso os testes conseguem
 montar um Orion inteiro com peças falsas, sem áudio e sem câmera.
 """
+import threading
 from abc import ABC, abstractmethod
 
 from .banco_pessoas import BancoDePessoas
@@ -63,6 +64,7 @@ class Assistente:
         self.__liberado = False
         self.__login_por_senha = False
         self.__aguardando_nome = False
+        self.__nivel_mic = 0.0
 
     # ---------------- eventos (Observer) ----------------
 
@@ -117,6 +119,41 @@ class Assistente:
         ligado = self.__ouvidos.alternar()
         self.__emitir("microfone", ligado=ligado)
         return ligado
+
+    @property
+    def nivel_microfone(self) -> float:
+        """Nível de volume do microfone em tempo real (0.0 a 1.0)."""
+        return self.__nivel_mic
+
+    def iniciar_escuta_continua(self) -> bool:
+        """Liga a captura contínua de áudio (mic sempre ligado).
+
+        Cada frase detectada é processada automaticamente e um evento
+        'voz_ouvida' é emitido para a interface escrever na conversa.
+        """
+        if not self.__ouvidos.ligado:
+            return False
+        iniciador = getattr(self.__ouvidos, "iniciar_continuo", None)
+        if iniciador is None:
+            return False
+
+        def ao_nivel(nivel: float) -> None:
+            self.__nivel_mic = nivel
+
+        def ao_frase(frase: str) -> None:
+            self.__nivel_mic = 0.0
+            self.__emitir("voz_ouvida", texto=frase)
+            threading.Thread(
+                target=self.processar, args=(frase, "voz"), daemon=True
+            ).start()
+
+        return bool(iniciador(ao_nivel, ao_frase))
+
+    def parar_escuta_continua(self) -> None:
+        parador = getattr(self.__ouvidos, "parar_continuo", None)
+        if parador is not None:
+            parador()
+        self.__nivel_mic = 0.0
 
     def trocar_boca(self, boca: Boca) -> None:
         """Seletor de voz da janela: troca a boca com o Orion ligado."""

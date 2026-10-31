@@ -28,6 +28,7 @@ COR_TEXTO = "#d7e6f2"
 COR_APAGADO = "#1e293b"
 COR_BLOQUEIO = "#ef4444"
 COR_OK = "#22c55e"
+COR_FALA = "#f59e0b"
 
 VOZES = [
     ("Google (natural)", "google"),
@@ -46,6 +47,7 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__angulo = 0.0
         self.__voz_atual = 0
         self.__foto_camera = None
+        self.__nivel_mic = 0.0
 
         self.__raiz = tk.Tk()
         self.__raiz.title(f"ORION — assistente de {NOME_DO_DONO}")
@@ -122,12 +124,16 @@ class InterfaceOrion(ObservadorDoOrion):
             bg=COR_APAGADO, fg=COR_TEXTO, command=self.__trocar_voz,
         )
         self.__botao_voz.grid(row=1, column=0, columnspan=2, padx=6, pady=(0, 6), sticky="we")
-        self.__botao_falar = tk.Button(
-            quadro_controles, text="FALAR COM O ORION (clique e fale)",
-            font=fonte_normal, bg=COR_ACENTO, fg="#041420",
-            command=self.__falar_com_orion,
+        self.__label_status_mic = tk.Label(
+            quadro_controles, text="MIC: ouvindo...",
+            font=fonte_normal, fg=COR_OK, bg=COR_FUNDO,
         )
-        self.__botao_falar.grid(row=2, column=0, columnspan=2, padx=6, pady=(0, 6), sticky="we")
+        self.__label_status_mic.grid(row=2, column=0, columnspan=2, padx=6, pady=(0, 2), sticky="we")
+        self.__barra_nivel_mic = tk.Canvas(
+            quadro_controles, width=360, height=12, bg="#0b1520",
+            highlightthickness=1, highlightbackground=COR_APAGADO,
+        )
+        self.__barra_nivel_mic.grid(row=3, column=0, columnspan=2, padx=6, pady=(0, 6), sticky="we")
 
         self.__entrada = tk.Entry(painel, font=fonte_normal, bg="#0b1520", fg=COR_TEXTO)
         self.__entrada.grid(row=4, column=0, sticky="we", ipady=6, pady=(10, 0))
@@ -173,7 +179,14 @@ class InterfaceOrion(ObservadorDoOrion):
 
         c.create_text(centro[0], 40, text="ORION", fill=COR_APAGADO, font=("DejaVu Sans Mono", 16, "bold"))
 
-        cor_estado = COR_ACENTO if self.__estado != "dormindo" else COR_APAGADO
+        nivel = 0.0
+        try:
+            nivel = float(self.__orion.nivel_microfone)
+        except Exception:
+            nivel = 0.0
+        self.__nivel_mic = nivel
+        falando = nivel > 0.05
+        cor_estado = (COR_FALA if falando else (COR_ACENTO if self.__estado != "dormindo" else COR_APAGADO))
         for raio in (60, 84, 108, 132):
             c.create_oval(
                 centro[0] - raio, centro[1] - raio, centro[0] + raio, centro[1] + raio,
@@ -186,6 +199,7 @@ class InterfaceOrion(ObservadorDoOrion):
                 style="arc", outline=cor_estado, width=3,
             )
         núcleo = 22 if self.__estado == "dormindo" else 30
+        núcleo = int(núcleo + self.__nivel_mic * 18)
         c.create_oval(
             centro[0] - núcleo, centro[1] - núcleo, centro[0] + núcleo, centro[1] + núcleo,
             fill=cor_estado, outline="",
@@ -195,17 +209,28 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__desenhar_camera(c, largura)
         estado_txt = {"dormindo": "EM ESPERA", "pensando": "PENSANDO...", "falando": "FALANDO"}.get(self.__estado, self.__estado)
         c.create_text(190, 430, text=estado_txt, fill=cor_estado, font=("DejaVu Sans Mono", 12))
+        # barra de nível do microfone
+        try:
+            self.__barra_nivel_mic.delete("all")
+            cor = COR_FALA if self.__nivel_mic > 0.05 else COR_ACENTO
+            self.__barra_nivel_mic.create_rectangle(
+                0, 0, 360 * self.__nivel_mic, 12, fill=cor, outline=""
+            )
+        except Exception:
+            pass
         self.__raiz.after(40, self.__animar)
 
     def __desenhar_onda(self, c: tk.Canvas, centro: tuple[int, int]) -> None:
         pontos = []
-        amplitude = 30 if self.__estado in ("falando", "pensando") else 6
+        base = 30 if self.__estado in ("falando", "pensando") else 6
+        amplitude = base + self.__nivel_mic * 60
+        cor = COR_FALA if self.__nivel_mic > 0.05 else (COR_ACENTO if amplitude > 6 else COR_APAGADO)
         for passo in range(220):
             x = centro[0] - 110 + passo
             fase = passo * 0.25 + self.__angulo * 0.05
             y = centro[1] + amplitude * 0.6 * __import__("math").sin(fase)
             pontos.extend((x, y))
-        c.create_line(*pontos, fill=COR_ACENTO if amplitude > 6 else COR_APAGADO, width=2)
+        c.create_line(*pontos, fill=cor, width=2)
 
     def __desenhar_camera(self, c: tk.Canvas, largura: int) -> None:
         frame = self.__orion.frame_da_camera()
@@ -271,6 +296,10 @@ class InterfaceOrion(ObservadorDoOrion):
             ligado = evento.get("ligado")
             self.__botao_mic["text"] = f"Microfone: {'LIGADO' if ligado else 'DESLIGADO'}"
             self.__botao_mic["bg"] = COR_OK if ligado else COR_BLOQUEIO
+            self.__label_status_mic["text"] = "MIC: ouvindo..." if ligado else "MIC: desligado"
+            self.__label_status_mic["fg"] = COR_OK if ligado else COR_BLOQUEIO
+        elif tipo == "voz_ouvida":
+            self.__escrever(f"Você (voz): {evento.get('texto','')}\n", "usuario")
         elif tipo == "camera":
             ligada = evento.get("ligada")
             self.__botao_cam["text"] = f"Câmera: {'LIGADA' if ligada else 'DESLIGADA'}"
@@ -297,7 +326,10 @@ class InterfaceOrion(ObservadorDoOrion):
         threading.Thread(target=gravar, daemon=True).start()
 
     def __alternar_microfone(self) -> None:
-        self.__orion.alternar_microfone()
+        self.__orion.parar_escuta_continua()
+        novo = self.__orion.alternar_microfone()
+        if novo:
+            self.__orion.iniciar_escuta_continua()
 
     def __alternar_camera(self) -> None:
         self.__orion.alternar_camera()
@@ -317,13 +349,21 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__conversa.configure(state="disabled")
 
     def fechar(self) -> None:
+        try:
+            self.__orion.parar_escuta_continua()
+        except Exception:
+            pass
         self.__orion.encerrar()
         self.__raiz.destroy()
 
     def rodar(self) -> None:
         self.__escrever(
             f"Orion inicializado. Bem-vindo, {NOME_DO_DONO}.\n"
-            "Fale pelo botão, digite aqui — ou só apareça na câmera.\n\n",
+            "Microfone ligado: fale naturalmente. Digite aqui também.\n\n",
             "sistema",
         )
+        try:
+            self.__orion.iniciar_escuta_continua()
+        except Exception:
+            pass
         self.__raiz.mainloop()
