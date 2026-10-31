@@ -262,8 +262,9 @@ class Assistente:
             self.parar_fala()
             self.__emitir("estado", valor="dormindo")
             return
-        # Frase de destravar SEMPRE tem prioridade
-        if self.__reconhecedor.eh_o_dono(frase):
+        # Frase de destravar SEMPRE tem prioridade (exceto modo aberto)
+        from .reconhecedor import ReconhecedorAberto
+        if not isinstance(self.__reconhecedor, ReconhecedorAberto) and self.__reconhecedor.eh_o_dono(frase):
             self.__liberado = True
             self.__login_por_senha = True
             self.__aguardando_nome = False
@@ -273,6 +274,12 @@ class Assistente:
             self.__falar(f"Às ordens, {self.__dono}. Sistema liberado.")
             self.__emitir("estado", valor="dormindo")
             return
+        # Modo aberto: todos são donos, já liberado
+        if isinstance(self.__reconhecedor, ReconhecedorAberto) and not self.__liberado:
+            self.__liberado = True
+            self.__login_por_senha = False
+            if not (self.__quem and self.__banco.eh_dono(self.__quem)):
+                self.__quem = self.__dono
         if self.__aguardando_nome:
             self.__cadastrar_visitante(frase)
             self.__emitir("estado", valor="dormindo")

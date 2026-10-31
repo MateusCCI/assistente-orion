@@ -38,7 +38,19 @@ from orion.visao import criar_visao
 
 def montar_assistente(texto: bool, sem_voz: bool, eco: bool, aberto: bool) -> Assistente:
     """Monta o Orion com as implementações escolhidas nas flags."""
-    ouvidos = Ouvidos(modo_texto=texto)
+    # Pipeline V2: Microfone → VAD → WakeWord → STT
+    if texto:
+        from orion.ouvidos import Ouvidos
+        ouvidos = Ouvidos(modo_texto=True)
+    else:
+        from orion.ouvidos_v2 import OuvidosV2
+        ouvidos = OuvidosV2(
+            modo_texto=False,
+            vad_backend="auto",          # webrtc/silero/simple/auto
+            stt_backend="auto",          # faster-whisper/google/vosk/whisper/auto
+            wake_word_backend="auto",    # porcupine/openwakeword/simple/auto
+        )
+
     boca = criar_boca("silenciosa" if sem_voz else BOCA_PREFERIDA)
 
     cerebro = criar_cerebro(

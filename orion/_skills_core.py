@@ -32,6 +32,7 @@ class SkillManifest:
     requer_audio: bool = False
     tags: List[str] = field(default_factory=list)
     config_schema: Dict[str, Any] = field(default_factory=dict)
+    prioridade: int = 0  # Maior = mais prioritário (checado primeiro)
 
 
 class SkillBase(abc.ABC):
@@ -129,7 +130,13 @@ class SkillRegistry:
             Resposta da skill ou None se nenhuma skill souber executar
         """
         contexto = contexto or {}
-        for skill in self.__skills.values():
+        # Ordena por prioridade (maior primeiro) para skills mais específicas
+        skills_ordenadas = sorted(
+            self.__skills.values(),
+            key=lambda s: s.MANIFEST.prioridade,
+            reverse=True
+        )
+        for skill in skills_ordenadas:
             if skill.sabe_executar(comando):
                 try:
                     return skill.execute(comando, contexto)
