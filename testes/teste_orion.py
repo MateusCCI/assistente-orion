@@ -25,6 +25,16 @@ from orion.roteador import Roteador
 class OuvidosFake:
     def __init__(self, falas: list[str]):
         self.__fila = list(falas)
+        self.__ligado = True
+        self.__continuo_ativo = False
+
+    @property
+    def ligado(self) -> bool:
+        return self.__ligado
+
+    @property
+    def continuo_ativo(self) -> bool:
+        return self.__continuo_ativo
 
     def escutar(self) -> str:
         if self.__fila:
@@ -35,7 +45,15 @@ class OuvidosFake:
         return self.escutar()
 
     def alternar(self) -> bool:
+        self.__ligado = not self.__ligado
+        return self.__ligado
+
+    def iniciar_continuo(self, ao_nivel=None, ao_frase=None) -> bool:
+        self.__continuo_ativo = True
         return True
+
+    def parar_continuo(self) -> None:
+        self.__continuo_ativo = False
 
 
 class BocaFake(Boca):
@@ -231,7 +249,13 @@ class TesteAssistenteFacial(unittest.TestCase):
             self.assertIn("frase de destravar", boca.falas[-1])
             # Comando sem senha é negado
             orion.processar("que horas são")
-            self.assertIn("Não sei quem está falando", boca.falas[-1])
+            # Mensagem variada - aceita qualquer uma das opções
+            mensagens_validas = [
+                "Quem fala?", "Não te reconheço", "Identifique-se",
+                "Acesso restrito", "Desconhecido"
+            ]
+            self.assertTrue(any(msg in boca.falas[-1] for msg in mensagens_validas),
+                           f"Mensagem inesperada: {boca.falas[-1]}")
             # Com senha, libera
             orion.processar("orion destravar")
             self.assertIn(f"Às ordens, {DONO}", boca.falas[-1])
@@ -269,7 +293,13 @@ class TesteAssistenteFacial(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta:
             orion, boca, _, _ = montar(Path(pasta), VisaoFake(["ninguem"]))
             orion.processar("abre a calculadora")
-            self.assertIn("Não sei quem está falando", boca.falas[-1])
+            # Mensagem variada - aceita qualquer uma das opções
+            mensagens_validas = [
+                "Quem fala?", "Não te reconheço", "Identifique-se",
+                "Acesso restrito", "Desconhecido"
+            ]
+            self.assertTrue(any(msg in boca.falas[-1] for msg in mensagens_validas),
+                           f"Mensagem inesperada: {boca.falas[-1]}")
 
     def testa_senha_libera_dono(self):
         with tempfile.TemporaryDirectory() as pasta:
@@ -345,7 +375,12 @@ class TesteAssistenteFacial(unittest.TestCase):
             orion.processar("travar")
             self.assertFalse(orion.liberado)
             orion.processar("que horas são")
-            self.assertIn("Não sei quem está falando", boca.falas[-1])
+            mensagens_validas = [
+                "Quem fala?", "Não te reconheço", "Identifique-se",
+                "Acesso restrito", "Desconhecido"
+            ]
+            self.assertTrue(any(msg in boca.falas[-1] for msg in mensagens_validas),
+                           f"Mensagem inesperada: {boca.falas[-1]}")
 
 
 if __name__ == "__main__":

@@ -160,6 +160,8 @@ class Ouvidos:
         silencio = 0
         calibracao_frames = 0
         rms_acumulado = 0.0
+        cooldown_frames = 0  # frames para ignorar após detectar frase
+        COOLDOWN_FRAMES = 30  # ~1 segundo a 30fps (1024 samples @ 16kHz = ~64ms per frame)
         while self.__continuo and self.__stream is not None:
             try:
                 data = self.__stream.read(1024, exception_on_overflow=False)
@@ -199,6 +201,10 @@ class Ouvidos:
                     self.__ao_nivel(nivel)
                 except Exception:
                     pass
+            # cooldown após detectar frase: ignora áudio por ~1s
+            if cooldown_frames > 0:
+                cooldown_frames -= 1
+                continue
             # usa limiar dinâmico após calibração
             limiar = self.LIMIAR_FALA
             if rms > limiar:
@@ -217,6 +223,8 @@ class Ouvidos:
                         threading.Thread(
                             target=self.__transcrever, args=(audio,), daemon=True
                         ).start()
+                        # Inicia cooldown para não captar eco/resíduo
+                        cooldown_frames = COOLDOWN_FRAMES
         # limpeza final
         with self.__lock:
             self.__nivel = 0.0

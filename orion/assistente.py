@@ -5,6 +5,7 @@ visão, banco, roteador, memória) — por isso os testes conseguem
 montar um Orion inteiro com peças falsas, sem áudio e sem câmera.
 """
 import threading
+import time
 from abc import ABC, abstractmethod
 
 from .banco_pessoas import BancoDePessoas
@@ -159,6 +160,11 @@ class Assistente:
         """Seletor de voz da janela: troca a boca com o Orion ligado."""
         self.__boca = boca
 
+    def parar_fala(self) -> None:
+        """Interrompe a fala atual (botão STOP ou comando de voz)."""
+        if hasattr(self.__boca, 'parar'):
+            self.__boca.parar()
+
     def escutar_clique(self) -> str:
         """Modo janela: grava uma frase do microfone (botão FALAR)."""
         return self.__ouvidos.escutar_clique()
@@ -170,18 +176,29 @@ class Assistente:
     # ---------------- fala ----------------
 
     def __falar(self, texto: str) -> None:
+        """Fala o texto, pausando a escuta contínua para evitar feedback.
+        
+        Para o microfone contínuo antes de falar, espera terminar,
+        e retoma depois de um breve cooldown para o áudio dissipar.
+        """
+        # Pausa escuta contínua para não ouvir a própria voz
+        estava_ouvindo = self.__ouvidos.continuo_ativo
+        if estava_ouvindo:
+            self.parar_escuta_continua()
+        
         self.__emitir("fala", texto=texto)
         self.__boca.falar(texto)
+        
+        # Cooldown para áudio dissipar (evita captar eco/resíduo)
+        if estava_ouvindo:
+            time.sleep(0.5)
+            self.iniciar_escuta_continua()
 
     # ---------------- presença (a janela chama no ticker) ----------------
 
     def verificar_presenca(self) -> None:
-        """Regras de convivência entre senha e câmera:
-
-        - Quem está NA FRENTE da câmera manda (requisito do professor);
-        - Dono que sai da frente perde os comandos (logout automático);
-        - Login por SENHA só cai com despedida — usuário digitando
-          longe da câmera não pode ser deslogado por uma cadeira vazia.
+        """Câmera só serve pra saber QUEM está na frente (pra chamar pelo nome).
+        NÃO controla login/logout — isso é só pela senha.
         """
         if not self.__visao_ativa:
             return
@@ -198,22 +215,18 @@ class Assistente:
             self.__vista = None
             self.__aguardando_nome = False
             self.__emitir("presenca", quem=None)
-            if not self.__login_por_senha and self.__quem is not None:
-                self.__quem = None
-                self.__liberado = False
             return
         if identidade == self.__quem:
             return
         self.__vista = identidade
         self.__aguardando_nome = False
-        self.__login_por_senha = False
         self.__quem = identidade
         self.__emitir("presenca", quem=identidade)
         if self.__banco.eh_dono(identidade):
-            self.__liberado = True
-            self.__falar(f"Bem-vindo, {identidade}. Ao seu dispor.")
+            # Dono na frente: só avisa (não destrava automaticamente)
+            if not self.__liberado:
+                self.__falar(f"Olá, {identidade}. Diga a frase de destravar pra comandar.")
         else:
-            self.__liberado = False
             self.__falar(
                 f"Olá, {identidade}. Podemos conversar, "
                 f"mas comandos aqui são direito só do {self.__dono}."
@@ -237,17 +250,31 @@ class Assistente:
             self.__memoria.registrar_no_diario()
             self.__emitir("estado", valor="dormindo")
             return
-        if self.__aguardando_nome:
-            self.__cadastrar_visitante(frase)
+        # Comando explícito de travar
+        if frase.lower().strip() in ("travar", "bloquear", "lock"):
+            self.__liberado = False
+            self.__login_por_senha = False
+            self.__falar("Sistema travado. Diga a frase de destravar pra liberar.")
             self.__emitir("estado", valor="dormindo")
             return
+        # Comando para interromper fala (stop/pare/calado)
+        if frase.lower().strip() in ("stop", "pare", "calado", "silencio", "quieto"):
+            self.parar_fala()
+            self.__emitir("estado", valor="dormindo")
+            return
+        # Frase de destravar SEMPRE tem prioridade
         if self.__reconhecedor.eh_o_dono(frase):
             self.__liberado = True
             self.__login_por_senha = True
+            self.__aguardando_nome = False
             if not (self.__quem and self.__banco.eh_dono(self.__quem)):
                 self.__quem = self.__dono
             self.__memoria.lembrar(self.__dono, frase)
-            self.__falar(f"Às ordens, {self.__dono}.")
+            self.__falar(f"Às ordens, {self.__dono}. Sistema liberado.")
+            self.__emitir("estado", valor="dormindo")
+            return
+        if self.__aguardando_nome:
+            self.__cadastrar_visitante(frase)
             self.__emitir("estado", valor="dormindo")
             return
         resposta = self.__responder_com_autorizacao(frase)
@@ -274,10 +301,16 @@ class Assistente:
                 )
             contexto = f"(Você está conversando com {self.__quem}, um visitante.) "
             return self.__cerebro.responder(contexto + frase, self.__memoria.historico)
-        return (
-            "Não sei quem está falando comigo. Se apresente na câmera "
-            "ou diga a frase de destravar para se identificar."
-        )
+        # Mensagens variadas pra não ficar repetitivo
+        import random
+        mensagens = [
+            "Quem fala? Diga a senha ou apareça na câmera.",
+            "Não te reconheço. Senha ou rosto, chefe.",
+            "Identifique-se: frase de destravar ou câmera.",
+            "Acesso restrito. Como quer entrar?",
+            "Desconhecido. Senha ou mostre o rosto.",
+        ]
+        return random.choice(mensagens)
 
     def __cadastrar_visitante(self, frase: str) -> None:
         """Fluxo do requisito: guarda o nome e a foto tirada sem perceber."""

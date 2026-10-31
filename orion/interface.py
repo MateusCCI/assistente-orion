@@ -21,7 +21,7 @@ import psutil
 from PIL import Image, ImageTk, ImageFilter
 
 from .assistente import Assistente, ObservadorDoOrion
-from .boca import criar_boca
+from .boca import criar_boca, listar_vozes_disponiveis
 from .config import NOME_DO_DONO
 
 # ═══════════════════════════════════════════════════════════════
@@ -69,11 +69,8 @@ COR_OK        = ACCENT_EMERALD
 COR_BLOQUEIO  = ACCENT_RED
 COR_APAGADO   = TEXT_DIM
 
-VOZES = [
-    ("Google (natural)", "google"),
-    ("Robótica (offline)", "espeak"),
-    ("Silenciosa", "silenciosa"),
-]
+# VOZES será preenchido dinamicamente em __init__ com listar_vozes_disponiveis()
+VOZES = []
 
 # ═══════════════════════════════════════════════════════════════
 # UTILITÁRIOS DE DESENHO
@@ -174,6 +171,17 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__font_mono    = tkfont.Font(family="JetBrains Mono", size=10)
         self.__font_status  = tkfont.Font(family="JetBrains Mono", size=8)
 
+        # Carregar vozes disponíveis dinamicamente
+        global VOZES
+        vozes_dict = listar_vozes_disponiveis()
+        VOZES = []
+        for categoria, vozes in vozes_dict.items():
+            if isinstance(vozes, dict):
+                for key, desc in vozes.items():
+                    VOZES.append((desc, key))
+            else:
+                VOZES.append((vozes, categoria))
+        
         # Montar UI
         self.__montar_layout()
         orion.adicionar_observador(self)
@@ -312,6 +320,9 @@ class InterfaceOrion(ObservadorDoOrion):
         )
         self.__btn_limpar = self.__criar_botao_controle(
             self.__barra_controles, 4, "CLEAR", "", ACCENT_RED, self.__limpar_conversa
+        )
+        self.__btn_stop = self.__criar_botao_controle(
+            self.__barra_controles, 5, "STOP", "", ACCENT_RED, self.__parar_fala
         )
 
         # Estado de trava (interno)
@@ -725,8 +736,11 @@ class InterfaceOrion(ObservadorDoOrion):
     def __trocar_voz(self) -> None:
         self.__voz_atual = (self.__voz_atual + 1) % len(VOZES)
         rotulo, tipo = VOZES[self.__voz_atual]
-        self.__btn_voz["btn"].config(text=f"VOICE\n{rotulo.upper()}")
+        # Truncar rótulo se muito longo
+        display = rotulo if len(rotulo) <= 16 else rotulo[:14] + ".."
+        self.__btn_voz["btn"].config(text=f"VOICE\n{display.upper()}")
         self.__orion.trocar_boca(criar_boca(tipo))
+        self.__escrever_sistema(f"Voz alterada: {rotulo} ({tipo})")
 
     def __alternar_trava(self) -> None:
         self.__travado = not self.__travado
@@ -744,6 +758,11 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__conversa.configure(state="disabled")
         self.__escrever_sistema("Conversa limpa")
 
+
+    def __parar_fala(self) -> None:
+        """Para a fala atual do Orion (botão STOP)."""
+        self.__orion.parar_fala()
+        self.__escrever_sistema("Fala interrompida")
     # ══════════════════════════════════════════════════════════════
     # ESCRITA NA CONVERSA
     # ══════════════════════════════════════════════════════════════
