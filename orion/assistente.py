@@ -148,7 +148,13 @@ class Assistente:
                 target=self.processar, args=(frase, "voz"), daemon=True
             ).start()
 
-        return bool(iniciador(ao_nivel, ao_frase))
+        def ao_barge_in() -> None:
+            """Barge-in: usuário falou enquanto Orion falava."""
+            self.parar_fala()
+            self.__emitir("barge_in", {})
+            # O processamento da frase do usuário virá via ao_frase
+
+        return bool(iniciador(ao_nivel, ao_frase, ao_barge_in=ao_barge_in))
 
     def parar_escuta_continua(self) -> None:
         parador = getattr(self.__ouvidos, "parar_continuo", None)
@@ -176,23 +182,21 @@ class Assistente:
     # ---------------- fala ----------------
 
     def __falar(self, texto: str) -> None:
-        """Fala o texto, pausando a escuta contínua para evitar feedback.
-        
-        Para o microfone contínuo antes de falar, espera terminar,
-        e retoma depois de um breve cooldown para o áudio dissipar.
+        """Fala o texto, notificando o pipeline de áudio para barge-in.
+
+        Notifica o pipeline quando Orion começa/para de falar para
+        ativar/desativar detecção de barge-in (interrupção por usuário).
         """
-        # Pausa escuta contínua para não ouvir a própria voz
-        estava_ouvindo = self.__ouvidos.continuo_ativo
-        if estava_ouvindo:
-            self.parar_escuta_continua()
-        
+        # Notifica pipeline: Orion começou a falar (ativa barge-in)
+        if hasattr(self.__ouvidos, 'orion_comecou_falar'):
+            self.__ouvidos.orion_comecou_falar()
+
         self.__emitir("fala", texto=texto)
         self.__boca.falar(texto)
-        
-        # Cooldown para áudio dissipar (evita captar eco/resíduo)
-        if estava_ouvindo:
-            time.sleep(0.5)
-            self.iniciar_escuta_continua()
+
+        # Notifica pipeline: Orion parou de falar (desativa barge-in)
+        if hasattr(self.__ouvidos, 'orion_parou_falar'):
+            self.__ouvidos.orion_parou_falar()
 
     # ---------------- presença (a janela chama no ticker) ----------------
 

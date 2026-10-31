@@ -16,6 +16,7 @@ pessoas/
 
 # Scripts gerados por voz (conteúdo de runtime)
 scripts_gerados/
+scripts/models/
 
 # --- separacao de repositorios (2026-10-30) ---
 node_modules/

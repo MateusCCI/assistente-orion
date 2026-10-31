@@ -1,7 +1,7 @@
-"""Ponto de entrada: monta as peças e liga o Orion.
+"""Ponto de entrada: monta as pecas e liga o Orion.
 
-Este arquivo é o balconista da fábrica: escolhe AS IMPLEMENTAÇÕES de
-cada peça e entrega o assistente pronto. Toda a lógica mora nas classes.
+Este arquivo e o balconista da fabrica: escolhe AS IMPLEMENTACOES de
+cada peca e entrega o assistente pronto. Toda a logica mora nas classes.
 """
 import argparse
 from pathlib import Path
@@ -31,14 +31,15 @@ from orion.habilidades.scripts import CriarScript, RodarScript
 from orion.memoria import Memoria
 from orion.ouvidos import Ouvidos
 from orion.reconhecedor import ReconhecedorAberto, ReconhecedorSenha
-from orion.roteador import Roteador
-from orion._skills_core import criar_registry
+from orion.roteador import RoteadorHibrido
+from orion.skills import criar_registry
 from orion.visao import criar_visao
 
 
-def montar_assistente(texto: bool, sem_voz: bool, eco: bool, aberto: bool) -> Assistente:
-    """Monta o Orion com as implementações escolhidas nas flags."""
-    # Pipeline V2: Microfone → VAD → WakeWord → STT
+def montar_assistente(texto: bool, sem_voz: bool, eco: bool, aberto: bool,
+                      inicializar_embeddings: bool = True) -> Assistente:
+    """Monta o Orion com as implementacoes escolhidas nas flags."""
+    # Pipeline V2: Microfone -> VAD -> WakeWord -> STT
     if texto:
         from orion.ouvidos import Ouvidos
         ouvidos = Ouvidos(modo_texto=True)
@@ -71,7 +72,7 @@ def montar_assistente(texto: bool, sem_voz: bool, eco: bool, aberto: bool) -> As
     banco = BancoDePessoas(PASTA_PESSOAS)
     visao = criar_visao(banco)
 
-    # Skills clássicas (compatibilidade)
+    # Skills classicas (compatibilidade)
     habilidades_classicas = [
         QueHorasSao(),
         AbrirCoisa(),
@@ -86,18 +87,17 @@ def montar_assistente(texto: bool, sem_voz: bool, eco: bool, aberto: bool) -> As
 
         habilidades_classicas.insert(3, Pesquisar(DDGS(), cerebro))
     except Exception:
-        print("(aviso: sem buscador web instalado — pesquisa desligada)")
+        print("(aviso: sem buscador web instalado -- pesquisa desligada)")
 
     # Novo sistema de Skills (plugins)
     pasta_skills = Path(__file__).parent / "orion" / "skills"
     skill_registry = criar_registry(cerebro=cerebro, pasta_skills=pasta_skills)
     print(f"(Skills carregadas: {len(skill_registry.listar())})")
 
-    # Roteador híbrido: skills novas + clássicas
+    # Roteador hibrido: skills novas + classicas
     from orion.roteador import RoteadorHibrido
     roteador = RoteadorHibrido(habilidades_classicas, cerebro, skill_registry)
-
-    memoria = Memoria(PASTA_CONVERSAS)
+    memoria = Memoria(PASTA_CONVERSAS, inicializar_embeddings=inicializar_embeddings)
 
     return Assistente(
         ouvidos, boca, cerebro, reconhecedor, roteador, memoria,
@@ -107,11 +107,11 @@ def montar_assistente(texto: bool, sem_voz: bool, eco: bool, aberto: bool) -> As
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Orion — assistente de voz orientado a objetos"
+        description="Orion -- assistente de voz orientado a objetos"
     )
     parser.add_argument("--texto", action="store_true", help="digita em vez de falar")
-    parser.add_argument("--sem-voz", action="store_true", help="responde só por escrito")
-    parser.add_argument("--eco", action="store_true", help="cérebro offline (sem LLM)")
+    parser.add_argument("--sem-voz", action="store_true", help="responde so por escrito")
+    parser.add_argument("--eco", action="store_true", help="cerebro offline (sem LLM)")
     parser.add_argument("--aberto", action="store_true", help="sem frase-senha (demo livre)")
     parser.add_argument("--terminal", action="store_true", help="sem janela (modo texto puro)")
     args = parser.parse_args()
@@ -125,14 +125,14 @@ def main() -> None:
             InterfaceOrion(orion).rodar()
             return
         except ImportError:
-            print("(sem Tkinter — rode: sudo apt install python3-tk. Cai pro modo terminal)")
+            print("(sem Tkinter -- rode: sudo apt install python3-tk. Cai pro modo terminal)")
         except Exception as erro:
-            print(f"(janela indisponível: {erro.__class__.__name__} — modo terminal)")
+            print(f"(janela indisponivel: {erro.__class__.__name__} -- modo terminal)")
 
     try:
         orion.ligar()
     except KeyboardInterrupt:
-        print("\n(Orion interrompido — encerrando com segurança)")
+        print("\n(Orion interrompido -- encerrando com seguranca)")
         orion.encerrar()
 
 

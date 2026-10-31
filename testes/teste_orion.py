@@ -127,7 +127,7 @@ def montar(pasta: Path, visao, cerebro=None, com_dono=False):
     cerebro = cerebro or EcoCerebro()
     habilidades = [QueHorasSao(), AbrirCoisa(), TocarMusica()]
     roteador = Roteador(habilidades, cerebro)
-    memoria = Memoria(pasta / "conversas")
+    memoria = Memoria(pasta / "conversas", inicializar_embeddings=False)
     orion = Assistente(
         ouvidos, boca, cerebro, ReconhecedorSenha("orion destravar"),
         roteador, memoria, visao, banco, DONO,

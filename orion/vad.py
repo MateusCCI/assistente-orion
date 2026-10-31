@@ -211,6 +211,8 @@ class VADWrapper:
     """Wrapper que usa VADBackend para detectar segmentos de fala.
 
     Mantém estado de máquina: SILÊNCIO -> FALA -> SILÊNCIO (fim da frase)
+    
+    Suporta ajuste dinâmico de threshold para barge-in (interrupção de fala).
     """
 
     def __init__(self, backend: VADBackend, sample_rate: int = 16000,
@@ -221,10 +223,37 @@ class VADWrapper:
         self.bytes_per_frame = self.frame_size * 2  # 16-bit
 
         self.grace_frames = grace_frames  # frames de silêncio para fechar frase
+        self._threshold_factor = 1.0  # Fator multiplicativo do threshold (1.0 = normal)
         self._state = "silencio"  # silencio | fala
         self._silence_count = 0
         self._speech_buffer: list[bytes] = []
         self._lock = threading.Lock()
+
+    def set_threshold_factor(self, factor: float) -> None:
+        """Ajusta fator de sensibilidade do VAD.
+        
+        Args:
+            factor: 1.0 = normal, < 1.0 = mais sensível (para barge-in)
+        """
+        with self._lock:
+            self._threshold_factor = max(0.1, min(2.0, factor))
+
+    def _is_speech_with_factor(self, audio_frame: bytes) -> bool:
+        """Verifica fala aplicando fator de threshold."""
+        is_speech = self.backend.is_speech(audio_frame, self.sample_rate)
+        
+        # Se fator < 1.0, inverte alguns falsos negativos para positivos
+        # (heurística simples: se RMS alto mas VAD disse não, considera fala)
+        if self._threshold_factor < 1.0 and not is_speech:
+            import struct
+            import math
+            vals = struct.unpack(f"<{len(audio_frame) // 2}h", audio_frame)
+            if vals:
+                rms = math.sqrt(sum(v * v for v in vals) / len(vals))
+                # Se RMS acima de threshold reduzido, considera fala
+                if rms > 500 * self._threshold_factor:
+                    return True
+        return is_speech
 
     def process_frame(self, audio_frame: bytes) -> Optional[bytes]:
         """Processa um frame de áudio.
@@ -236,7 +265,197 @@ class VADWrapper:
             # Acumula ou descarta frames de tamanho errado
             return None
 
+        is_speech = self._is_speech_with_factor(audio_frame)
+
+        with self._lock:
+            if self._state == "silencio":
+                if is_speech:
+                    self._state = "fala"
+                    self._speech_buffer = [audio_frame]
+                    self._silence_count = 0
+            elif self._state == "fala":
+                self._speech_buffer.append(audio_frame)
+                if is_speech:
+                    self._silence_count = 0
+                else:
+                    self._silence_count += 1
+                    if self._silence_count >= self.grace_frames:
+                        # Fim da frase detectado
+                        frase_audio = b"".join(self._speech_buffer)
+                        self._state = "silencio"
+                        self._silence_count = 0
+                        self._speech_buffer = []
+                        self.backend.reset()
+                        return frase_audio
+
+        return None
+
+    def set_threshold_factor(self, factor: float) -> None:
+        """Ajusta fator de sensibilidade do VAD.
+        
+        Args:
+            factor: 1.0 = normal, < 1.0 = mais sensível (para barge-in)
+        """
+        with self._lock:
+            self._threshold_factor = max(0.1, min(2.0, factor))
+
+    def _is_speech_with_factor(self, audio_frame: bytes) -> bool:
+        """Verifica fala aplicando fator de threshold."""
         is_speech = self.backend.is_speech(audio_frame, self.sample_rate)
+        
+        # Se fator < 1.0, inverte alguns falsos negativos para positivos
+        # (heurística simples: se RMS alto mas VAD disse não, considera fala)
+        if self._threshold_factor < 1.0 and not is_speech:
+            import struct
+            import math
+            vals = struct.unpack(f"<{len(audio_frame) // 2}h", audio_frame)
+            if vals:
+                rms = math.sqrt(sum(v * v for v in vals) / len(vals))
+                # Se RMS acima de threshold reduzido, considera fala
+                if rms > 500 * self._threshold_factor:
+                    return True
+        return is_speech
+
+    def process_frame(self, audio_frame: bytes) -> Optional[bytes]:
+        """Processa um frame de áudio.
+
+        Returns:
+            bytes: frase completa quando detecta fim da fala, None caso contrário
+        """
+        if len(audio_frame) != self.bytes_per_frame:
+            # Acumula ou descarta frames de tamanho errado
+            return None
+
+        is_speech = self._is_speech_with_factor(audio_frame)
+
+        with self._lock:
+            if self._state == "silencio":
+                if is_speech:
+                    self._state = "fala"
+                    self._speech_buffer = [audio_frame]
+                    self._silence_count = 0
+            elif self._state == "fala":
+                self._speech_buffer.append(audio_frame)
+                if is_speech:
+                    self._silence_count = 0
+                else:
+                    self._silence_count += 1
+                    if self._silence_count >= self.grace_frames:
+                        # Fim da frase detectado
+                        frase_audio = b"".join(self._speech_buffer)
+                        self._state = "silencio"
+                        self._silence_count = 0
+                        self._speech_buffer = []
+                        self.backend.reset()
+                        return frase_audio
+
+        return None
+
+    def set_threshold_factor(self, factor: float) -> None:
+        """Ajusta fator de sensibilidade do VAD.
+        
+        Args:
+            factor: 1.0 = normal, < 1.0 = mais sensível (para barge-in)
+        """
+        with self._lock:
+            self._threshold_factor = max(0.1, min(2.0, factor))
+
+    def _is_speech_with_factor(self, audio_frame: bytes) -> bool:
+        """Verifica fala aplicando fator de threshold."""
+        is_speech = self.backend.is_speech(audio_frame, self.sample_rate)
+        
+        # Se fator < 1.0, inverte alguns falsos negativos para positivos
+        # (heurística simples: se RMS alto mas VAD disse não, considera fala)
+        if self._threshold_factor < 1.0 and not is_speech:
+            import struct
+            import math
+            vals = struct.unpack(f"<{len(audio_frame) // 2}h", audio_frame)
+            if vals:
+                rms = math.sqrt(sum(v * v for v in vals) / len(vals))
+                # Se RMS acima de threshold reduzido, considera fala
+                if rms > 500 * self._threshold_factor:
+                    return True
+        return is_speech
+
+    def process_frame(self, audio_frame: bytes) -> Optional[bytes]:
+        """Processa um frame de áudio.
+
+        Returns:
+            bytes: frase completa quando detecta fim da fala, None caso contrário
+        """
+        if len(audio_frame) != self.bytes_per_frame:
+            # Acumula ou descarta frames de tamanho errado
+            return None
+
+        is_speech = self._is_speech_with_factor(audio_frame)
+
+        with self._lock:
+            if self._state == "silencio":
+                if is_speech:
+                    self._state = "fala"
+                    self._speech_buffer = [audio_frame]
+                    self._silence_count = 0
+            elif self._state == "fala":
+                self._speech_buffer.append(audio_frame)
+                if is_speech:
+                    self._silence_count = 0
+                else:
+                    self._silence_count += 1
+                    if self._silence_count >= self.grace_frames:
+                        # Fim da frase detectado
+                        frase_audio = b"".join(self._speech_buffer)
+                        self._state = "silencio"
+                        self._silence_count = 0
+                        self._speech_buffer = []
+                        self.backend.reset()
+                        return frase_audio
+
+        return None
+
+    def reset(self) -> None:
+        with self._lock:
+            self._state = "silencio"
+            self._silence_count = 0
+            self._speech_buffer = []
+            self.backend.reset()
+
+    def set_threshold_factor(self, factor: float) -> None:
+        """Ajusta fator de sensibilidade do VAD.
+        
+        Args:
+            factor: 1.0 = normal, < 1.0 = mais sensível (para barge-in)
+        """
+        with self._lock:
+            self._threshold_factor = max(0.1, min(2.0, factor))
+
+    def _is_speech_with_factor(self, audio_frame: bytes) -> bool:
+        """Verifica fala aplicando fator de threshold."""
+        is_speech = self.backend.is_speech(audio_frame, self.sample_rate)
+        
+        # Se fator < 1.0, inverte alguns falsos negativos para positivos
+        # (heurística simples: se RMS alto mas VAD disse não, considera fala)
+        if self._threshold_factor < 1.0 and not is_speech:
+            import struct
+            import math
+            vals = struct.unpack(f"<{len(audio_frame) // 2}h", audio_frame)
+            if vals:
+                rms = math.sqrt(sum(v * v for v in vals) / len(vals))
+                # Se RMS acima de threshold reduzido, considera fala
+                if rms > 500 * self._threshold_factor:
+                    return True
+        return is_speech
+
+    def process_frame(self, audio_frame: bytes) -> Optional[bytes]:
+        """Processa um frame de áudio.
+
+        Returns:
+            bytes: frase completa quando detecta fim da fala, None caso contrário
+        """
+        if len(audio_frame) != self.bytes_per_frame:
+            # Acumula ou descarta frames de tamanho errado
+            return None
+
+        is_speech = self._is_speech_with_factor(audio_frame)
 
         with self._lock:
             if self._state == "silencio":

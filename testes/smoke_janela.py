@@ -21,7 +21,8 @@ from orion.interface import InterfaceOrion
 
 
 def main() -> None:
-    orion = montar_assistente(texto=True, sem_voz=True, eco=True, aberto=True)
+    orion = montar_assistente(texto=True, sem_voz=True, eco=True, aberto=True, 
+                              inicializar_embeddings=False)
     ui = InterfaceOrion(orion)
     ui._InterfaceOrion__raiz.after(2500, ui.fechar)
     ui.rodar()

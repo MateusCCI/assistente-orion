@@ -60,11 +60,16 @@ class OuvidosV2:
         self.__ao_nivel: Optional[Callable[[float], None]] = None
         self.__ao_frase: Optional[Callable[[str], None]] = None
         self.__ao_wake: Optional[Callable[[str], None]] = None
+        self.__ao_barge_in: Optional[Callable[[], None]] = None  # NOVO: callback barge-in
 
         # Estado
         self.__nivel = 0.0
         self.__lock = threading.Lock()
         self.__fila_audio = queue.Queue(maxsize=100)
+
+        # Estado de barge-in
+        self.__orion_falando = False
+        self.__barge_in_threshold_factor = 0.5  # Fator de redução do threshold durante fala
 
         # Componentes do pipeline
         self.__vad_backend = None
@@ -114,6 +119,35 @@ class OuvidosV2:
         if not self.__ligado:
             self.parar_continuo()
         return self.__ligado
+
+    # ══════════════════════════════════════════════════════════════
+    # BARGE-IN: controle de estado "Orion falando"
+    # ══════════════════════════════════════════════════════════════
+
+    def orion_comecou_falar(self) -> None:
+        """Chamado quando Orion começa a falar (para ativar barge-in)."""
+        with self.__lock:
+            self.__orion_falando = True
+        # Reduz threshold do VAD para detectar fala do usuário durante playback
+        if self.__vad_wrapper:
+            self.__vad_wrapper.set_threshold_factor(self.__barge_in_threshold_factor)
+
+    def orion_parou_falar(self) -> None:
+        """Chamado quando Orion para de falar (restaura threshold normal)."""
+        with self.__lock:
+            self.__orion_falando = False
+        # Restaura threshold normal
+        if self.__vad_wrapper:
+            self.__vad_wrapper.set_threshold_factor(1.0)
+
+    @property
+    def orion_falando(self) -> bool:
+        with self.__lock:
+            return self.__orion_falando
+
+    def set_barge_in_callback(self, callback: Optional[Callable[[], None]]) -> None:
+        """Define callback chamado quando barge-in é detectado."""
+        self.__ao_barge_in = callback
 
     def iniciar_continuo(
         self,
@@ -191,6 +225,30 @@ class OuvidosV2:
                     self.__ao_nivel(nivel_norm)
                 except Exception:
                     pass
+
+            # Detecta barge-in: Orion falando + VAD detecta fala do usuário
+            barge_in = False
+            with self.__lock:
+                if self.__orion_falando:
+                    # Verifica se VAD detecta fala (com threshold reduzido)
+                    if self.__vad_wrapper and len(data) == self.__bytes_per_frame:
+                        is_speech = self.__vad_wrapper.backend.is_speech(data, self.__sample_rate)
+                        if is_speech:
+                            barge_in = True
+
+            if barge_in:
+                # Barge-in detectado: notifica callback e para fala do Orion
+                if self.__ao_barge_in:
+                    try:
+                        self.__ao_barge_in()
+                    except Exception:
+                        pass
+                # Para a fala do Orion
+                # O callback externo deve chamar boca.parar()
+                # Reseta VAD para capturar a nova fala do usuário
+                if self.__vad_wrapper:
+                    self.__vad_wrapper.reset()
+                continue
 
             # Pipeline: VAD -> segmenta frases
             frase_audio = self.__vad_wrapper.process_frame(data)
