@@ -85,9 +85,55 @@ class Memoria:
             dim = self.__modelo_embeddings.get_sentence_embedding_dimension()
             self.__index = faiss.IndexFlatIP(dim)  # Inner product (cosine similarity)
             self.__embeddings_inicializados = True
+            
+            # Tenta carregar índice existente
+            self.__carregar_indice()
         except Exception:
             self.__modelo_embeddings = None
             self.__index = None
+
+    def __caminho_indice(self) -> Path:
+        return self.__pasta / "faiss.index"
+
+    def __caminho_metadados(self) -> Path:
+        return self.__pasta / "faiss_meta.json"
+
+    def salvar_indice(self) -> None:
+        """Salva índice FAISS e metadados em disco (thread-safe)."""
+        if self.__index is None or not EMBEDDINGS_AVAILABLE:
+            return
+        try:
+            with self.__lock:
+                faiss.write_index(self.__index, str(self.__caminho_indice()))
+                meta = {
+                    "textos": self.__textos_indexados,
+                    "metadados": self.__metadados,
+                }
+                self.__caminho_metadados().write_text(
+                    json.dumps(meta, ensure_ascii=False, indent=2),
+                    encoding="utf-8"
+                )
+        except Exception:
+            pass
+
+    def __carregar_indice(self) -> None:
+        """Carrega índice FAISS e metadados do disco (thread-safe)."""
+        if not EMBEDDINGS_AVAILABLE:
+            return
+        try:
+            caminho_idx = self.__caminho_indice()
+            caminho_meta = self.__caminho_metadados()
+            if not caminho_idx.exists() or not caminho_meta.exists():
+                return
+            with self.__lock:
+                self.__index = faiss.read_index(str(caminho_idx))
+                meta = json.loads(caminho_meta.read_text(encoding="utf-8"))
+                self.__textos_indexados = meta.get("textos", [])
+                self.__metadados = meta.get("metadados", [])
+        except Exception:
+            # Se falhar, começa com índice vazio
+            self.__textos_indexados = []
+            self.__metadados = []
 
     def _adicionar_ao_indice(self, texto: str, metadata: dict) -> None:
         """Adiciona um texto ao índice vetorial (thread-safe)."""
@@ -182,6 +228,9 @@ class Memoria:
             encoding="utf-8",
         )
         self.__historico.clear()
+        
+        # Persistir índice vetorial para cross-sessão
+        self.salvar_indice()
         return arquivo
 
     def __arquivo_do_dia(self) -> Path:
