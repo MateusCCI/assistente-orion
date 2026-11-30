@@ -14,6 +14,9 @@ lixeira/
 conversas/
 pessoas/
 
+# Dados de uso das skills (notas do dono) — criados em runtime
+notas_orion.json
+
 # Scripts gerados por voz (conteúdo de runtime)
 scripts_gerados/
 scripts/models/
