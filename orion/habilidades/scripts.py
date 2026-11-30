@@ -42,6 +42,10 @@ class CriarScript(Habilidade):
             "ao pedido abaixo, em Python por padrão (ou JavaScript, se o pedido pedir). "
             "Responda SOMENTE com um bloco de código entre crases triplas começando "
             "com a linguagem. Não escreva mais nada fora do bloco.\n"
+            "REGRAS DO SCRIPT (o assistente roda por voz, ninguém digita nada):\n"
+            "- NUNCA use input(): o script é executado sozinho e travaria esperando.\n"
+            "- Use valores de exemplo fixos e imprima o resultado com print.\n"
+            "- Coloque um comentário no topo dizendo quais valores trocar.\n"
             f"Pedido: {frase}"
         )
         resposta = self.__cerebro.responder(pedido, [])
@@ -89,7 +93,10 @@ class RodarScript(Habilidade):
                 else ["node", str(arquivo)]
             )
             resultado = subprocess.run(
-                comando, capture_output=True, text=True, timeout=15, check=False
+                comando, capture_output=True, text=True, timeout=15, check=False,
+                # stdin fechado: se o script tiver input(), ele falha na hora
+                # em vez de ficar esperando alguém digitar no meio da demo.
+                stdin=subprocess.DEVNULL,
             )
             saida = (resultado.stdout or resultado.stderr or "").strip()
             resumo = saida[:200] + ("..." if len(saida) > 200 else "")
