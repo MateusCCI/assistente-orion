@@ -160,6 +160,134 @@ class TesteHabilidades(unittest.TestCase):
         self.assertIn("Tocar o quê", m.executar("toca música"))
 
 
+class TesteSkillsDoRegistry(unittest.TestCase):
+    """As skills do registry são checadas ANTES das habilidades clássicas
+    pelo RoteadorHibrido — se elas errarem, elas escondem a versão boa."""
+
+    def testa_skill_hora_responde_em_portugues(self):
+        from orion.skills import criar_registry
+
+        resposta = criar_registry().executar("que horas são", {})
+        self.assertIsNotNone(resposta)
+        self.assertIn("Hoje é", resposta)
+        # Regressão: strftime('%A'/'%B') com locale C devolvia "Monday".
+        for ingles in ("Monday", "Tuesday", "Wednesday", "Thursday",
+                       "Friday", "Saturday", "Sunday",
+                       "January", "February", "March", "April", "May",
+                       "June", "July", "August", "September", "October",
+                       "November", "December"):
+            self.assertNotIn(ingles, resposta)
+
+    def testa_skill_hora_concorda_com_a_habilidade_classica(self):
+        """As duas fontes de data/hora não podem divergir."""
+        from orion.skills import criar_registry
+
+        da_skill = criar_registry().executar("que horas são", {})
+        da_habilidade = QueHorasSao().executar("que horas são")
+        # Mesma frase de abertura: "Hoje é <dia>, <n> de <mês> de <ano>"
+        self.assertEqual(da_skill.split(", e agora")[0],
+                         da_habilidade.split(", e agora")[0])
+
+
+class HabilidadeEspia:
+    """Habilidade falsa: só anota a frase que recebeu."""
+
+    def __init__(self):
+        self.recebidas = []
+
+    def sabe_executar(self, frase):
+        return frase.lower().startswith("abre")
+
+    def executar(self, frase):
+        self.recebidas.append(frase)
+        return "abri"
+
+
+class TesteChamadoPeloNome(unittest.TestCase):
+    """Quem fala com o Orion chama ele pelo nome: 'Orion, abre a calculadora'.
+    O nome é CHAMADO, não parte da ordem — se ficar na frase, as habilidades
+    (que comparam a primeira palavra) recusam o comando."""
+
+    def testa_tira_o_nome_do_comeco(self):
+        from orion.roteador import tirar_o_chamado
+
+        self.assertEqual(tirar_o_chamado("Orion, abre a calculadora"),
+                         "abre a calculadora")
+        self.assertEqual(tirar_o_chamado("ei Orion, que horas são"),
+                         "que horas são")
+        self.assertEqual(tirar_o_chamado("ORION  toca racionais"),
+                         "toca racionais")
+
+    def testa_nome_sozinho_nao_vira_frase_vazia(self):
+        from orion.roteador import tirar_o_chamado
+
+        self.assertEqual(tirar_o_chamado("Orion"), "Orion")
+
+    def testa_nome_no_meio_nao_e_chamado(self):
+        from orion.roteador import tirar_o_chamado
+
+        self.assertEqual(tirar_o_chamado("pesquisa orion"), "pesquisa orion")
+
+    def testa_ordem_com_nome_chega_na_habilidade_sem_o_nome(self):
+        from orion.roteador import Roteador
+
+        espia = HabilidadeEspia()
+        roteador = Roteador([espia], EcoCerebro())
+        self.assertEqual(roteador.responder("Orion, abre a calculadora", []), "abri")
+        self.assertEqual(espia.recebidas, ["abre a calculadora"])
+
+    def testa_eh_ordem_reconhece_ordem_com_nome(self):
+        from orion.roteador import Roteador
+
+        roteador = Roteador([HabilidadeEspia()], EcoCerebro())
+        self.assertTrue(roteador.eh_ordem("Orion, abre a calculadora"))
+        self.assertFalse(roteador.eh_ordem("Orion, como você está"))
+
+
+class TesteSkillClima(unittest.TestCase):
+    """A skill de clima já roubou pergunta de POO ("polimorfismo em uma
+    frase") porque aceitava qualquer frase com 'em/na/no/para'."""
+
+    def testa_aceita_assunto_de_clima(self):
+        from orion.skills.clima import SkillClima
+
+        clima = SkillClima()
+        for frase in ("qual o clima em São Paulo",
+                      "vai chover hoje?",
+                      "como está o tempo agora",
+                      "que temperatura faz"):
+            self.assertTrue(clima.sabe_executar(frase), frase)
+
+    def testa_nao_rouba_pergunta_qualquer(self):
+        from orion.skills.clima import SkillClima
+
+        clima = SkillClima()
+        for frase in ("o que é polimorfismo em uma frase",
+                      "cria um script em python",
+                      "abre a calculadora no terminal",
+                      "quanto tempo leva um merge"):
+            self.assertFalse(clima.sabe_executar(frase), frase)
+
+
+class TesteSkillsNaoRoubamComando(unittest.TestCase):
+    """Skills casavam PEDAÇO de palavra: "d-oi-s" casava com a saudação
+    "oi" e o pedido de script virava "E aí, chefe"."""
+
+    def testa_palavra_inteira_e_nao_pedaco(self):
+        from orion.skills import criar_registry
+
+        registry = criar_registry()
+        # "dois" contém "oi", mas não é saudação
+        self.assertIsNone(registry.executar("cria um script que soma dois numeros", {}))
+
+    def testa_saudacao_continua_funcionando(self):
+        from orion.skills import criar_registry
+
+        registry = criar_registry()
+        self.assertIsNotNone(registry.executar("oi", {}))
+        self.assertIsNotNone(registry.executar("bom dia", {}))
+
+
 class TesteCerebroEmCascata(unittest.TestCase):
     def testa_primeiro_que_falha_cai_pro_segundo(self):
         cascata = CerebroEmCascata([CerebroQueFalha(), CerebroFixo("funcionei")])

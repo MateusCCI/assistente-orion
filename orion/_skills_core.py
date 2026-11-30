@@ -15,6 +15,7 @@ import importlib
 import inspect
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Type
@@ -65,10 +66,24 @@ class SkillBase(abc.ABC):
     def sabe_executar(self, comando: str) -> bool:
         """Verifica se a skill pode lidar com este comando.
 
-        Por padrão, checa se alguma palavra-chave do manifesto está no comando.
+        Compara PALAVRA INTEIRA, não pedaço de palavra. Antes bastava
+        conter a letra solta: "d**oi**s" casava com a saudação "oi",
+        e "cria um script que soma dois números" virava um "E aí, chefe".
         """
         comando_lower = comando.lower()
-        return any(palavra in comando_lower for palavra in self.MANIFEST.comandos)
+        for palavra in self.MANIFEST.comandos:
+            alvo = palavra.lower().strip()
+            if not alvo:
+                continue
+            if " " in alvo:
+                # Frase inteira ("bom dia", "tudo bem"): substring serve.
+                if alvo in comando_lower:
+                    return True
+            else:
+                # Palavra única: precisa estar inteira na frase.
+                if re.search(r"\b" + re.escape(alvo) + r"\b", comando_lower):
+                    return True
+        return False
 
     def get_ajuda(self) -> str:
         """Retorna texto de ajuda para esta skill."""
@@ -172,8 +187,18 @@ class SkillHora(SkillBase):
 
     def execute(self, comando: str, contexto: Dict) -> str:
         from datetime import datetime
+        # Reusa as listas em português da habilidade clássica (hora.py).
+        # O strftime('%A'/'%B') depende do locale do sistema e devolvia
+        # "Monday"/"November" — bug que aparecia na demo.
+        from orion.habilidades.hora import DIAS, MESES
+
         agora = datetime.now()
-        return f"Hoje é {agora.strftime('%A, %d de %B de %Y')}, e agora são {agora.strftime('%Hh%M')}."
+        dia = DIAS[agora.weekday()]
+        mes = MESES[agora.month - 1]
+        return (
+            f"Hoje é {dia}, {agora.day} de {mes} de {agora.year}, "
+            f"e agora são {agora.hour:02d}h{agora.minute:02d}."
+        )
 
 
 class SkillSaudacao(SkillBase):

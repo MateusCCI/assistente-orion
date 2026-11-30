@@ -128,6 +128,10 @@ def main() -> None:
             print("(sem Tkinter -- rode: sudo apt install python3-tk. Cai pro modo terminal)")
         except Exception as erro:
             print(f"(janela indisponivel: {erro.__class__.__name__} -- modo terminal)")
+        finally:
+            # Solta a câmera mesmo se a janela morrer de forma estranha.
+            # encerrar() é idempotente: chamar duas vezes não salva dobrado.
+            orion.encerrar()
 
     try:
         orion.ligar()

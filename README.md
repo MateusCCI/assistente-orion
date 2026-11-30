@@ -141,12 +141,21 @@ login derrubado por cadeira vazia).
 - **Privacidade.** `conversas/`, `pessoas/` (rostos!) e `.env*` ficam
   fora do git.
 
-## Pendências conhecidas (28/10)
+## Pendências conhecidas
 
-- [ ] `sudo apt install -y python3-tk` (sem ele, o Orion cai pro terminal)
-- [ ] Chave da Agnes nova (a atual devolve "Login expired")
-- [ ] Chave Gemini `AIza...` opcional (cascata funciona sem)
-- [ ] Cadastro do rosto do dono (`python cadastrar_rosto.py`)
+Atualizado em **30/11/2026** (véspera da apresentação):
+
+- [x] `python3-tk` instalado (Tkinter 8.6 funcionando — janela abre)
+- [x] Rosto do dono cadastrado (`pessoas/mateus`)
+- [x] Cérebro online respondendo (Agnes e Gemini testados em 30/11)
+- [x] Hora em português (a skill nova respondia "Monday" — corrigido)
+- [x] Chamar pelo nome ("Orion, abre a calculadora") — corrigido no roteador
+- [x] App fecha sem abortar (`FATAL: exception not rethrown` — câmera não era solta)
+- [ ] Wake word "Orion" nativa (Porcupine) — **opcional**: precisa de conta
+      em https://console.picovoice.ai/ e `PORCUPINE_ACCESS_KEY` no `.env`.
+      Com o Vosk o assistente já entende a fala contínua sem wake word.
+- [ ] Gmail (ler emails por voz) — planejado para depois da apresentação,
+      caminho "senha de app" (IMAP). Ver `ROTEIRO_DEMO.md`.
 
 ## Fase 2 (ideias registradas)
 

@@ -32,6 +32,7 @@ class Camera:
         self.__ligada = self.__captura.isOpened()
         self.__lock = threading.Lock()
         self.__frame = None
+        self.__parar = threading.Event()
         self.__thread = None
         if self.__ligada:
             self.__thread = threading.Thread(target=self.__capturar, daemon=True)
@@ -47,17 +48,26 @@ class Camera:
             return None if self.__frame is None else self.__frame.copy()
 
     def parar(self) -> None:
+        """Encerra a thread ANTES de soltar a câmera.
+
+        Ordem importa: soltar a câmera com a thread ainda dentro do
+        read() fazia o Python abortar ao fechar o app
+        ("FATAL: exception not rethrown").
+        """
         self.__ligada = False
-        time.sleep(0.1)
-        self.__captura.release()
+        self.__parar.set()
+        if self.__thread is not None:
+            self.__thread.join(timeout=2.0)
+        if self.__thread is None or not self.__thread.is_alive():
+            self.__captura.release()
 
     def __capturar(self) -> None:
-        while self.__ligada:
+        while self.__ligada and not self.__parar.is_set():
             ok, frame = self.__captura.read()
             if ok:
                 with self.__lock:
                     self.__frame = frame
-            time.sleep(0.03)
+            self.__parar.wait(0.03)
 
 
 class Visao(ABC):
@@ -74,6 +84,13 @@ class Visao(ABC):
     @abstractmethod
     def ultimo_rosto(self):
         """Retrato do rosto mais recente — a 'foto discreta' do professor."""
+
+    def encerrar(self) -> None:
+        """Solta recursos (câmera, threads). Padrão: nada a soltar.
+
+        A visão que usa hardware sobrescreve; quem não usa herda vazio,
+        assim o Assistente pode chamar encerrar() sem saber o tipo exato.
+        """
 
 
 class VisaoOpenCV(Visao):
@@ -114,6 +131,10 @@ class VisaoOpenCV(Visao):
 
     def ultimo_rosto(self):
         return self.__ultimo_rosto
+
+    def encerrar(self) -> None:
+        """Solta a webcam: para a thread de captura e libera o dispositivo."""
+        self.__camera.parar()
 
 
 class VisaoCega(Visao):

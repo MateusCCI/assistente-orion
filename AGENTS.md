@@ -11,6 +11,8 @@ Entrega: 30/11/2026 · Apresentação: 01/12/2026.
 - **Cascata de cérebros** (Chain of Responsibility): Agnes → Gemini → Eco.
   Caminho da Agnes descoberto em 2026-10-28: `api.agnes-ai.com/api/v1`
   (as chaves atuais devolvem "Login expired" — pendência do dono).
+  **Atualização 30/11:** as duas pontas responderam nos testes
+  (Agnes ~5s, Gemini ~2,4s) — a pendência da chave está resolvida.
 - **Strategy no reconhecedor**: frase-senha é o plano B; a câmera é o
   login principal (requisito do professor: tratamento pelo NOME).
 - **Regra de sessão**: quem está NA FRENTE da câmera manda; login por
@@ -33,6 +35,16 @@ Entrega: 30/11/2026 · Apresentação: 01/12/2026.
   e `scripts_gerados/` fora do git.
 - **Senha do dono**: default "orion destravar" (`.env` ORION_SENHA);
   normaliza pontuação (o STT pontua).
+- **O nome é chamado, não comando** (30/11): `tirar_o_chamado()` no
+  roteador remove "Orion," do começo da frase. Sem isso, as habilidades
+  que comparam a PRIMEIRA palavra recusavam "Orion, abre a calculadora".
+- **Câmera tem que ser solta** (30/11): `Camera.parar()` usa Event +
+  join antes de `release()`; `Assistente.encerrar()` (idempotente) chama
+  isso. Sem o join, o Python abortava ao fechar (`exit=134`,
+  "FATAL: exception not rethrown").
+- **Skill nova sombreia habilidade clássica**: o `RoteadorHibrido` checa
+  o registry ANTES das habilidades antigas. Duas fontes da mesma
+  informação (ex.: hora) precisam concordar — há teste pra isso.
 
 ## Comandos
 
@@ -41,19 +53,21 @@ source .venv/bin/activate
 python main.py                      # janela completa (padrão)
 python main.py --texto --eco --sem-voz --terminal   # núcleo sem rede/mic
 python cadastrar_rosto.py           # cadastro do dono (uma vez)
-python -m unittest discover -s testes -t .          # 24 testes
+python -m unittest discover -s testes -t .          # 38 testes
 python testes/smoke_janela.py       # janela abre/fecha sozinha
 ```
 
 Pacotes de sistema: `sudo apt install -y python3.12-venv python3.12-dev
 build-essential espeak-ng mpv portaudio19-dev python3-tk`
 
-## Pendências (28/10)
+## Pendências (atualizado 30/11)
 
-- [ ] Usuário rodar `sudo apt install -y python3-tk` (Tkinter ausente)
-- [ ] Usuário cadastrar o rosto (python cadastrar_rosto.py)
-- [ ] Chave Agnes nova (atual: "Login expired") OU chave Gemini AIza
-- [ ] Teste de voz real + demo completa com o dono presente
+- [x] `python3-tk` instalado (Tkinter 8.6 OK)
+- [x] Rosto do dono cadastrado (`pessoas/mateus`)
+- [x] Cérebros online respondendo (Agnes ~5s, Gemini ~2,4s)
+- [ ] Teste de voz real + demo completa com o dono presente (só o dono pode)
+- [ ] Wake word Porcupine — opcional, precisa de conta Picovoice
+- [ ] Gmail (IMAP + senha de app) — depois da apresentação, ver `ROTEIRO_DEMO.md`
 - [ ] Se trocar o modelo da Agnes: AGNES_MODELO no .env
 
 ## Regras locais

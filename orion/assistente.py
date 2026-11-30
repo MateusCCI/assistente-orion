@@ -69,6 +69,9 @@ class Assistente:
         # Geração da frase em curso: barge-in/nova frase incrementa;
         # processar antigo vira "stale" e desiste antes de falar.
         self.__geracao = 0
+        # encerrar() pode ser chamado pela janela E pelo fim do programa;
+        # o guarda evita salvar o diário duas vezes.
+        self.__encerrado = False
 
     # ---------------- eventos (Observer) ----------------
 
@@ -388,6 +391,17 @@ class Assistente:
         self.encerrar()
 
     def encerrar(self) -> None:
+        if self.__encerrado:
+            return
+        self.__encerrado = True
+        # Solta a câmera ANTES de salvar: a thread de captura presa
+        # dentro do OpenCV fazia o Python abortar ao fechar a janela.
+        encerrar_visao = getattr(self.__visao, "encerrar", None)
+        if callable(encerrar_visao):
+            try:
+                encerrar_visao()
+            except Exception:
+                pass
         arquivo = self.__memoria.registrar_no_diario()
         print(f"\n(Conversas salvas em {arquivo})")
 

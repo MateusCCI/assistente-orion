@@ -42,7 +42,16 @@ class AbrirCoisa(Habilidade):
         alvo = self.__extrair_alvo(frase)
         if alvo in self.APLICATIVOS:
             try:
-                subprocess.Popen(self.APLICATIVOS[alvo])
+                # start_new_session + DEVNULL: o programa aberto não fica
+                # "pendurado" no terminal do Orion (antes ele segurava a
+                # saída do app até você fechar a calculadora).
+                subprocess.Popen(
+                    self.APLICATIVOS[alvo],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
                 return f"Abrindo {alvo}, chefe."
             except FileNotFoundError:
                 return f"Esse sistema não tem o programa '{alvo}' instalado."

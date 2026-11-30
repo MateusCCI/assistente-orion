@@ -36,18 +36,30 @@ class SkillClima(SkillBase):
         self.base_url = "https://api.openweathermap.org/data/2.5"
 
     def sabe_executar(self, comando: str) -> bool:
-        # Detecta se menciona cidade
+        """Só aceita se a frase FALA de clima.
+
+        Antes bastava ter "em/na/no/para" em qualquer lugar — então
+        "o que é polimorfismo em uma frase?" caía aqui e o Orion
+        respondia sobre temperatura. Agora a palavra de clima é
+        obrigatória; o padrão "clima em X" só ajuda a achar a cidade.
+        """
         comando_lower = comando.lower()
-        palavras_chave = self.MANIFEST.comandos
 
-        # Verifica se tem palavra-chave de clima
-        tem_clima = any(p in comando_lower for p in palavras_chave)
+        # Palavras que só existem no assunto clima
+        explicitas = ("clima", "temperatura", "previsão", "previsao",
+                      "chuva", "chover", "chovendo", "umidade", "vento",
+                      "frio", "calor", "ensolarado", "nublado")
+        if any(p in comando_lower for p in explicitas):
+            return True
 
-        # Ou se tem padrão "clima em X" / "tempo em X"
-        import re
-        tem_cidade = bool(re.search(r"\b(em|para|na|no)\s+\w+", comando_lower))
+        # "tempo" é ambíguo (tempo de espera, tempo verbal...): só vale
+        # quando a frase tem cara de pergunta de meteorologia.
+        if "tempo" in comando_lower:
+            contexto_de_clima = ("hoje", "agora", "está", "esta", "vai",
+                                 "faz", "como", "previsão", "previsao")
+            return any(c in comando_lower for c in contexto_de_clima)
 
-        return tem_clima or tem_cidade
+        return False
 
     def _extrair_cidade(self, comando: str) -> str:
         """Extrai nome da cidade do comando."""

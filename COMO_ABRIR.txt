@@ -78,12 +78,18 @@ Para fixar uma voz padrao, edite ORION_VOZ no .env:
 .venv/bin/python -m unittest discover -s testes -t .
 .venv/bin/python testes/smoke_janela.py
 
+7.1) Véspera da apresentação
+----------------------------
+Leia ROTEIRO_DEMO.md — tem a ordem da demo, o plano B se a internet
+cair e as respostas prontas para as perguntas do professor.
+
 8) Observacoes
 --------------
 - A janela abre em 1280x720; precisa de Tkinter (python3-tk).
 - Se o microfone nao for detectado, o app cai para digitacao.
-- Para configurar wake word (Porcupine), rode:
-    python scripts/configurar_porcupine.py
+- Wake word "Orion" nativa (Porcupine) e OPCIONAL: precisa de conta em
+  console.picovoice.ai e PORCUPINE_ACCESS_KEY no .env. Com o Vosk o
+  assistente ja entende a fala continua sem wake word.
 - Para parar: diga "tchau" ou feche a janela.
 - Vozes Edge/Piper precisam de mpv instalado (apt install mpv).
 """

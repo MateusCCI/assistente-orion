@@ -55,27 +55,38 @@ class SkillNotas(SkillBase):
         return max(ids, default=0) + 1
 
     def _extrair_texto_apos(self, comando: str, palavras: List[str]) -> str:
-        """Extrai texto após uma palavra-chave."""
+        """Extrai texto após uma palavra-chave, sem o enchimento da fala."""
         comando_lower = comando.lower()
         for palavra in palavras:
             idx = comando_lower.find(palavra.lower())
             if idx >= 0:
-                return comando[idx + len(palavra):].strip()
+                resto = comando[idx + len(palavra):].strip()
+                # "anota aí: comprar pão" → "comprar pão"
+                resto = re.sub(r"^[\s:,\-–—]+", "", resto)
+                resto = re.sub(
+                    r"^(?:aí|ai|que|isso|por favor|pra mim)\b[\s:,\-–—]*",
+                    "", resto, flags=re.IGNORECASE,
+                )
+                return resto.strip()
         return ""
 
     def sabe_executar(self, comando: str) -> bool:
         comando_lower = comando.lower()
 
+        def contem(palavra: str) -> bool:
+            # Palavra inteira: "ver" não pode casar com "verdade".
+            return re.search(r"\b" + re.escape(palavra) + r"\b", comando_lower) is not None
+
         # Ações de nota
-        if any(p in comando_lower for p in ["anota", "anotação", "anotacao", "nota", "guarda"]):
+        if any(contem(p) for p in ["anota", "anotação", "anotacao", "nota", "guarda"]):
             return True
 
         # Ações de tarefa
-        if any(p in comando_lower for p in ["tarefa", "task", "lembrete", "adiciona"]):
+        if any(contem(p) for p in ["tarefa", "task", "lembrete", "adiciona"]):
             return True
 
         # Listagem
-        if any(p in comando_lower for p in ["lista", "mostra", "ver", "quais"]):
+        if any(contem(p) for p in ["lista", "mostra", "ver", "quais"]):
             if any(p in comando_lower for p in ["tarefa", "task", "nota", "anota"]):
                 return True
 
