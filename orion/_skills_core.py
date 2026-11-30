@@ -166,7 +166,7 @@ class SkillHora(SkillBase):
         nome="hora",
         versao="1.0.0",
         descricao="Informa a data e hora atual",
-        comandos=["que horas", "hora", "horas", "data", "hoje", "dia"],
+        comandos=["que horas", "hora", "horas", "data", "horário", "horario", "relógio", "relogio"],
         tags=["sistema", "informação"],
     )
 

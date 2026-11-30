@@ -312,9 +312,21 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__btn_cam = self.__criar_botao_controle(
             self.__barra_controles, 1, "CAM", "ON", ACCENT_CYAN, self.__alternar_camera
         )
-        self.__btn_voz = self.__criar_botao_controle(
-            self.__barra_controles, 2, "VOICE", "GOOGLE", ACCENT_BLUE, self.__trocar_voz
+        # Seletor de voz em dropdown
+        self.__voz_var = tk.StringVar(value=(VOZES[0][0] if VOZES else "Silenciosa"))
+        self.__voz_mapa = {rotulo: tipo for rotulo, tipo in VOZES}
+        frame_voz = tk.Frame(self.__barra_controles, bg="")
+        frame_voz.grid(row=0, column=2, padx=4, pady=8, sticky="nsew")
+        tk.Label(frame_voz, text="VOICE", font=self.__font_small,
+                 fg=ACCENT_BLUE, bg=BG_INPUT).pack(fill="x")
+        self.__opt_voz = tk.OptionMenu(
+            frame_voz, self.__voz_var, *self.__voz_mapa.keys(),
+            command=self.__trocar_voz_dropdown
         )
+        self.__opt_voz.config(bg=BG_INPUT, fg=ACCENT_BLUE, font=self.__font_small,
+                              activebackground=BG_GLASS, activeforeground=ACCENT_BLUE,
+                              bd=0, highlightthickness=0)
+        self.__opt_voz.pack(fill="both", expand=True, padx=2, pady=2)
         self.__btn_lock = self.__criar_botao_controle(
             self.__barra_controles, 3, "LOCK", "OPEN", ACCENT_EMERALD, self.__alternar_trava
         )
@@ -733,14 +745,12 @@ class InterfaceOrion(ObservadorDoOrion):
     def __alternar_camera(self) -> None:
         self.__orion.alternar_camera()
 
-    def __trocar_voz(self) -> None:
-        self.__voz_atual = (self.__voz_atual + 1) % len(VOZES)
-        rotulo, tipo = VOZES[self.__voz_atual]
-        # Truncar rótulo se muito longo
-        display = rotulo if len(rotulo) <= 16 else rotulo[:14] + ".."
-        self.__btn_voz["btn"].config(text=f"VOICE\n{display.upper()}")
+    def __trocar_voz_dropdown(self, escolha: str) -> None:
+        tipo = self.__voz_mapa.get(escolha)
+        if not tipo:
+            return
         self.__orion.trocar_boca(criar_boca(tipo))
-        self.__escrever_sistema(f"Voz alterada: {rotulo} ({tipo})")
+        self.__escrever_sistema(f"Voz alterada: {escolha} ({tipo})")
 
     def __alternar_trava(self) -> None:
         self.__travado = not self.__travado

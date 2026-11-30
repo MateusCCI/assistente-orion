@@ -70,6 +70,35 @@ class SkillClima(SkillBase):
 
         return self.cidade_padrao
 
+    def _fallback_web(self, comando: str) -> str:
+        """Sem chave do OpenWeather: busca na web e resume com o cérebro."""
+        cidade = self._extrair_cidade(comando)
+        termo = f"clima {cidade} hoje temperatura previsão"
+        try:
+            from ddgs import DDGS
+
+            resultados = list(DDGS().text(termo, max_results=4))
+        except Exception:
+            return (
+                "Não consegui ver o clima: configure OPENWEATHER_API_KEY no .env "
+                "ou verifique sua internet."
+            )
+        if not resultados:
+            return f"Não encontrei informações de clima para {cidade}."
+        contexto = "\n".join(
+            f"- {r.get('title', '')}: {r.get('body', '')}" for r in resultados
+        )
+        if self._cerebro is not None:
+            try:
+                return self._cerebro.responder(
+                    f"Resuma em no máximo 2 frases curtas o clima atual em {cidade}, "
+                    f"com base nestes dados da web:\n{contexto}",
+                    [],
+                )
+            except Exception:
+                pass
+        return f"Clima em {cidade} (via web): {resultados[0].get('body', '')[:200]}"
+
     def _consultar_clima(self, cidade: str) -> Dict:
         """Consulta API OpenWeatherMap."""
         if not self.api_key:
@@ -116,6 +145,9 @@ class SkillClima(SkillBase):
             return {"erro": f"Erro: {e}"}
 
     def execute(self, comando: str, contexto: Dict) -> str:
+        # Sem chave do OpenWeather: cai pra busca na web (não trava o usuário).
+        if not self.api_key:
+            return self._fallback_web(comando)
         cidade = self._extrair_cidade(comando)
         resultado = self._consultar_clima(cidade)
 

@@ -18,6 +18,12 @@ pessoas/
 scripts_gerados/
 scripts/models/
 
+# Vozes baixadas (Piper) - grandes, não versionar
+vozes/
+
+# Exportações de sessão do agente (JSON grande, não é código do Orion)
+sessions/
+
 # --- separacao de repositorios (2026-10-30) ---
 node_modules/
 .pnp/

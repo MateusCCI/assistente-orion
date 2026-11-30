@@ -29,8 +29,8 @@ SENHA_DO_DONO = os.getenv("ORION_SENHA", "orion destravar")
 
 # Cérebro Agnes (preferido do dono) — caminho descoberto em 2026-10-27
 AGNES_API_KEY = os.getenv("AGNES_API_KEY", "")
-AGNES_BASE_URL = os.getenv("AGNES_BASE_URL", "https://api.agnes-ai.com/api/v1")
-AGNES_MODELO = os.getenv("AGNES_MODELO", "agnes-1")
+AGNES_BASE_URL = os.getenv("AGNES_BASE_URL", "https://apihub.agnes-ai.com/v1")
+AGNES_MODELO = os.getenv("AGNES_MODELO", "agnes-2.5-flash")
 
 # A chave gratuita do Gemini vem de https://aistudio.google.com/apikey
 # (reconhecível pelo prefixo AIza — outros formatos são rejeitados)
@@ -62,5 +62,7 @@ PERSONALIDADE = (
     "ficção científica: prestativo, levemente sarcástico, mas nunca "
     "desrespeitoso. Não use emojis. Não se apresente em toda resposta. "
     "Se não souber algo, admita sem inventar. Visitantes merecem educação, "
-    "mas não têm autorização de comando."
+    "mas não têm autorização de comando. Se a pergunta exigir dados em "
+    "tempo real (cotação, clima, notícias) e você não tiver a resposta, "
+    "sugira: 'peça pesquisa <assunto>' para eu buscar na web."
 )

@@ -79,6 +79,10 @@ class Ouvidos:
             self.parar_continuo()
         return self.__ligado
 
+    def set_barge_in_callback(self, callback=None) -> None:
+        # Modo legado não suporta barge-in; aceita por compatibilidade.
+        pass
+
     def escutar(self) -> str:
         """Devolve a próxima frase falada (ou digitada)."""
         if not self.__ligado:
@@ -93,7 +97,7 @@ class Ouvidos:
             return ""
         return self.__ouvir_voz(pedir_enter=False)
 
-    def iniciar_continuo(self, ao_nivel=None, ao_frase=None) -> bool:
+    def iniciar_continuo(self, ao_nivel=None, ao_frase=None, ao_barge_in=None) -> bool:
         """Liga a captura contínua de áudio (thread própria).
 
         `ao_nivel(nivel)` é chamado a cada pedaço de áudio com o

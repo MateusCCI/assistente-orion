@@ -66,6 +66,9 @@ class Assistente:
         self.__login_por_senha = False
         self.__aguardando_nome = False
         self.__nivel_mic = 0.0
+        # Geração da frase em curso: barge-in/nova frase incrementa;
+        # processar antigo vira "stale" e desiste antes de falar.
+        self.__geracao = 0
 
     # ---------------- eventos (Observer) ----------------
 
@@ -144,17 +147,25 @@ class Assistente:
         def ao_frase(frase: str) -> None:
             self.__nivel_mic = 0.0
             self.__emitir("voz_ouvida", texto=frase)
+            # Nova frase => geração incrementa; processar antigo vira stale.
+            self.__geracao += 1
+            geracao = self.__geracao
             threading.Thread(
-                target=self.processar, args=(frase, "voz"), daemon=True
+                target=self.processar, args=(frase, "voz", geracao), daemon=True
             ).start()
 
         def ao_barge_in() -> None:
             """Barge-in: usuário falou enquanto Orion falava."""
+            # Marca a fala atual como cancelada e para o áudio.
+            self.__geracao += 1
             self.parar_fala()
             self.__emitir("barge_in", {})
             # O processamento da frase do usuário virá via ao_frase
 
-        return bool(iniciador(ao_nivel, ao_frase, ao_barge_in=ao_barge_in))
+        set_barge = getattr(self.__ouvidos, "set_barge_in_callback", None)
+        if callable(set_barge):
+            set_barge(ao_barge_in)
+        return bool(iniciador(ao_nivel, ao_frase))
 
     def parar_escuta_continua(self) -> None:
         parador = getattr(self.__ouvidos, "parar_continuo", None)
@@ -238,9 +249,14 @@ class Assistente:
 
     # ---------------- o coração: processar uma frase ----------------
 
-    def processar(self, frase: str, origem: str = "voz") -> None:
+    def processar(self, frase: str, origem: str = "voz", geracao: int | None = None) -> None:
+        if geracao is None:
+            geracao = self.__geracao
         frase = frase.strip()
         if not frase:
+            return
+        # Se uma frase mais nova chegou (ou barge-in), desiste cedo.
+        if geracao != self.__geracao:
             return
         self.__emitir("estado", valor="pensando")
         if self.__eh_despedida(frase):
@@ -289,10 +305,18 @@ class Assistente:
             self.__emitir("estado", valor="dormindo")
             return
         resposta = self.__responder_com_autorizacao(frase)
+        # Se ficou stale durante o pensamento, não fala nem salva.
+        if geracao != self.__geracao:
+            self.__emitir("estado", valor="dormindo")
+            return
         falante = self.__quem or ("dono" if self.__liberado else "anônimo")
         self.__memoria.lembrar(falante, frase)
         self.__memoria.lembrar("orion", resposta)
         self.__memoria.registrar_no_diario()
+        # Última checagem antes de falar: barge-in pode ter ocorrido.
+        if geracao != self.__geracao:
+            self.__emitir("estado", valor="dormindo")
+            return
         self.__falar(resposta)
         self.__emitir("estado", valor="dormindo")
 

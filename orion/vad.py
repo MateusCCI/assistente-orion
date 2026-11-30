@@ -52,7 +52,9 @@ class SimpleRMSVAD(VADBackend):
             self._calib_frames += 1
             if self._calib_frames >= 30:
                 self._noise_floor = self._calib_sum / self._calib_frames
-                self.threshold = max(1500.0, self._noise_floor * 3)
+                # Limita o limiar para não explodir se houver fala no período
+                # de calibração (ambiente ruidoso / usuário falando cedo).
+                self.threshold = max(1500.0, min(6000.0, self._noise_floor * 2))
                 self._calibrated = True
             return False
 
@@ -68,7 +70,7 @@ class WebRTCVAD(VADBackend):
     Instalação: pip install webrtcvad-wheels
     """
 
-    def __init__(self, aggressiveness: int = 2):
+    def __init__(self, aggressiveness: int = 0):
         """
         aggressiveness: 0 (menos agressivo) a 3 (mais agressivo)
         """
@@ -187,8 +189,8 @@ def criar_vad(preferencia: str = "auto") -> VADBackend:
     if pref == "simple" or pref == "rms":
         return SimpleRMSVAD()
 
-    # Auto: tenta em ordem de preferência
-    for cls in (WebRTCVAD, SileroVAD, SimpleRMSVAD):
+    # Auto: prefere RMS simples (mais robusto neste ambiente) e depois WebRTC
+    for cls in (SimpleRMSVAD, WebRTCVAD, SileroVAD):
         try:
             vad = cls()
             if hasattr(vad, '_vad') and vad._vad is not None:
@@ -216,13 +218,14 @@ class VADWrapper:
     """
 
     def __init__(self, backend: VADBackend, sample_rate: int = 16000,
-                 frame_ms: int = 20, grace_frames: int = 15):
+                 frame_ms: int = 20, grace_frames: int = 15, min_frames: int = 15):
         self.backend = backend
         self.sample_rate = sample_rate
         self.frame_size = sample_rate * frame_ms // 1000  # samples per frame
         self.bytes_per_frame = self.frame_size * 2  # 16-bit
 
         self.grace_frames = grace_frames  # frames de silêncio para fechar frase
+        self.min_frames = min_frames  # mínimo de frames para considerar fala
         self._threshold_factor = 1.0  # Fator multiplicativo do threshold (1.0 = normal)
         self._state = "silencio"  # silencio | fala
         self._silence_count = 0
@@ -281,6 +284,13 @@ class VADWrapper:
                     self._silence_count += 1
                     if self._silence_count >= self.grace_frames:
                         # Fim da frase detectado
+                        if len(self._speech_buffer) < self.min_frames:
+                            # segmento curto demais: descarta (evita ruidos virarem frase)
+                            self._state = "silencio"
+                            self._silence_count = 0
+                            self._speech_buffer = []
+                            self.backend.reset()
+                            return None
                         frase_audio = b"".join(self._speech_buffer)
                         self._state = "silencio"
                         self._silence_count = 0
@@ -342,6 +352,13 @@ class VADWrapper:
                     self._silence_count += 1
                     if self._silence_count >= self.grace_frames:
                         # Fim da frase detectado
+                        if len(self._speech_buffer) < self.min_frames:
+                            # segmento curto demais: descarta (evita ruidos virarem frase)
+                            self._state = "silencio"
+                            self._silence_count = 0
+                            self._speech_buffer = []
+                            self.backend.reset()
+                            return None
                         frase_audio = b"".join(self._speech_buffer)
                         self._state = "silencio"
                         self._silence_count = 0
@@ -403,6 +420,13 @@ class VADWrapper:
                     self._silence_count += 1
                     if self._silence_count >= self.grace_frames:
                         # Fim da frase detectado
+                        if len(self._speech_buffer) < self.min_frames:
+                            # segmento curto demais: descarta (evita ruidos virarem frase)
+                            self._state = "silencio"
+                            self._silence_count = 0
+                            self._speech_buffer = []
+                            self.backend.reset()
+                            return None
                         frase_audio = b"".join(self._speech_buffer)
                         self._state = "silencio"
                         self._silence_count = 0
@@ -471,6 +495,13 @@ class VADWrapper:
                     self._silence_count += 1
                     if self._silence_count >= self.grace_frames:
                         # Fim da frase detectado
+                        if len(self._speech_buffer) < self.min_frames:
+                            # segmento curto demais: descarta (evita ruidos virarem frase)
+                            self._state = "silencio"
+                            self._silence_count = 0
+                            self._speech_buffer = []
+                            self.backend.reset()
+                            return None
                         frase_audio = b"".join(self._speech_buffer)
                         self._state = "silencio"
                         self._silence_count = 0

@@ -82,7 +82,7 @@ class Memoria:
             self.__modelo_embeddings = SentenceTransformer(
                 'paraphrase-multilingual-MiniLM-L12-v2'
             )
-            dim = self.__modelo_embeddings.get_sentence_embedding_dimension()
+            dim = self.__modelo_embeddings.get_embedding_dimension()
             self.__index = faiss.IndexFlatIP(dim)  # Inner product (cosine similarity)
             self.__embeddings_inicializados = True
             

@@ -86,6 +86,7 @@ class VoskSTT(STTBackend):
             from vosk import Model, KaldiRecognizer
             self._model = Model(self._model_path)
             self._rec = KaldiRecognizer(self._model, 16000)
+            self._stream_rec = KaldiRecognizer(self._model, 16000)
             return True
         except ImportError:
             print("(vosk não instalado - pip install vosk)")
@@ -119,10 +120,68 @@ class VoskSTT(STTBackend):
                         pass
 
                 result = json.loads(self._rec.FinalResult())
-                return result.get("text", "")
+                texto = result.get("text", "")
+                return self._corrigir(texto)
         except Exception:
             return ""
 
+
+    @staticmethod
+    def _corrigir(texto: str) -> str:
+        """Corrige erros comuns do modelo Vosk para pt-BR."""
+        if not texto:
+            return texto
+        # Normaliza e corrige palavras frequentemente mal reconhecidas
+        correcoes = {
+            "oleo": "orion",
+            "oléo": "orion",
+            "orion": "orion",
+            "oi leão": "orion",
+            "oi leao": "orion",
+        }
+        palavras = texto.split()
+        novas = [correcoes.get(p.lower().strip(".,!?"), p) for p in palavras]
+        return " ".join(novas)
+
+    # ---- streaming (tempo real) ----
+    def accept_waveform(self, data: bytes) -> bool:
+        """Alimenta áudio no reconhecedor de streaming. True = frase fechada."""
+        if getattr(self, "_stream_rec", None) is None:
+            return False
+        try:
+            return bool(self._stream_rec.AcceptWaveform(data))
+        except Exception:
+            return False
+
+    def get_result(self) -> str:
+        """Texto final da última frase fechada."""
+        rec = getattr(self, "_stream_rec", None)
+        if rec is None:
+            return ""
+        try:
+            import json
+            texto = json.loads(rec.Result()).get("text", "")
+            return self._corrigir(texto)
+        except Exception:
+            return ""
+
+    def get_partial(self) -> str:
+        rec = getattr(self, "_stream_rec", None)
+        if rec is None:
+            return ""
+        try:
+            import json
+            return json.loads(rec.PartialResult()).get("partial", "")
+        except Exception:
+            return ""
+
+    def reset_stream(self) -> None:
+        rec = getattr(self, "_stream_rec", None)
+        if rec is not None:
+            try:
+                rec.Reset()
+            except Exception:
+                pass
 
 class WhisperCPPSTT(STTBackend):
     """STT via whisper.cpp (offline, alta qualidade).
@@ -216,8 +275,26 @@ class FasterWhisperSTT(STTBackend):
             return ""
 
         try:
+            # Evita dependência do PyAV (av), que quebra em versões novas:
+            # carregamos o WAV manualmente e passamos um array float32.
+            import wave
+            import numpy as np
+
+            print("[FW] opening wav", flush=True)
+            with wave.open(audio_file, "rb") as wf:
+                if wf.getnchannels() != 1 or wf.getsampwidth() != 2:
+                    return ""
+                sr = wf.getframerate()
+                if sr != 16000:
+                    return ""
+                frames = wf.readframes(wf.getnframes())
+            print("[FW] frames", len(frames), flush=True)
+            if not frames:
+                return ""
+            audio = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+
             segments, _ = self._model.transcribe(
-                audio_file, language=self.language, beam_size=5
+                audio, language=self.language, beam_size=5
             )
             return " ".join(s.text for s in segments).strip()
         except Exception:
@@ -252,7 +329,7 @@ def criar_stt(preferencia: str = "auto") -> STTBackend:
 
     if pref == "auto":
         # Ordem: offline rápido > offline qualidade > online
-        for name in ["faster-whisper", "whisper-cpp", "vosk", "google"]:
+        for name in ["vosk", "google"]:
             stt = backends[name]()
             if stt.is_available():
                 print(f"(usando STT: {name})")

@@ -4,3 +4,6 @@ google-genai
 python-dotenv
 yt-dlp
 gTTS
+ddgs
+openai
+requests

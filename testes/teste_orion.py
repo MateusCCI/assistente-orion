@@ -184,6 +184,24 @@ class TesteHabilidadesNovas(unittest.TestCase):
         p = Pesquisar(BuscadorQueFalha(), CerebroFixo("não deveria chegar aqui"))
         self.assertIn("sem internet", p.executar("pesquisa qualquer coisa"))
 
+    def testa_pesquisa_gatilho_dolar(self):
+        from orion.habilidades.pesquisa import Pesquisar
+
+        p = Pesquisar(BuscadorFake(), CerebroFixo("dólar a 5 reais"))
+        self.assertTrue(p.sabe_executar("qual a cotação do dólar hoje?"))
+
+    def testa_pesquisa_gatilho_noticias(self):
+        from orion.habilidades.pesquisa import Pesquisar
+
+        p = Pesquisar(BuscadorFake(), CerebroFixo("manchetes do dia"))
+        self.assertTrue(p.sabe_executar("notícias de hoje"))
+
+    def testa_pesquisa_nao_rouba_comando_abrir(self):
+        from orion.habilidades.pesquisa import Pesquisar
+
+        p = Pesquisar(BuscadorFake(), CerebroFixo("x"))
+        self.assertFalse(p.sabe_executar("abre o youtube"))
+
     def testa_criar_script_salva_arquivo(self):
         with tempfile.TemporaryDirectory() as pasta:
             cerebro = CerebroFixo("```python\nprint('ola mundo')\n```")

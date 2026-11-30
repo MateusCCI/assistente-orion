@@ -66,6 +66,7 @@ class OuvidosV2:
         self.__nivel = 0.0
         self.__lock = threading.Lock()
         self.__fila_audio = queue.Queue(maxsize=100)
+        self.__stt_lock = threading.Lock()
 
         # Estado de barge-in
         self.__orion_falando = False
@@ -80,15 +81,50 @@ class OuvidosV2:
         if not modo_texto:
             self.__inicializar_pipeline(vad_backend, stt_backend, wake_word_backend)
 
+    @staticmethod
+    def __ajustar_ganho_microfone() -> None:
+        """Baixa o ganho de captura no Linux (ALSA) para evitar clipping.
+
+        Em muitos notebooks o 'Capture' vem em 100% (30 dB), saturando o
+        sinal e fazendo o VAD achar que ha fala o tempo todo. Isso e
+        best-effort: se amixer nao existir ou falhar, segue normal.
+        """
+        try:
+            import shutil
+            import subprocess
+
+            # PipeWire/WirePlumber (padrão no Ubuntu recente)
+            if shutil.which("wpctl"):
+                subprocess.run(
+                    ["wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", "0.4"],
+                    capture_output=True, text=True, timeout=3,
+                )
+            # ALSA (fallback)
+            if shutil.which("amixer"):
+                subprocess.run(
+                    ["amixer", "-c", "0", "set", "Capture", "50%"],
+                    capture_output=True, text=True, timeout=3,
+                )
+                subprocess.run(
+                    ["amixer", "-c", "0", "set", "Mic Boost", "0%"],
+                    capture_output=True, text=True, timeout=3,
+                )
+        except Exception:
+            pass
+
     def __inicializar_pipeline(self, vad_backend: str, stt_backend: str, wake_word_backend: str):
         """Inicializa componentes do pipeline."""
+        # Ajuste best-effort do ganho do microfone (evita clipping/saturacao).
+        self.__ajustar_ganho_microfone()
+
         # VAD
         self.__vad_backend = criar_vad(vad_backend)
         self.__vad_wrapper = VADWrapper(
             self.__vad_backend,
             sample_rate=self.__sample_rate,
             frame_ms=self.__frame_ms,
-            grace_frames=15  # ~300ms silêncio para fechar frase
+            grace_frames=25,  # ~500ms silêncio para fechar frase
+            min_frames=15,    # ignora segmentos < ~300ms (ruido)
         )
 
         # STT
@@ -153,7 +189,8 @@ class OuvidosV2:
         self,
         ao_nivel: Optional[Callable[[float], None]] = None,
         ao_frase: Optional[Callable[[str], None]] = None,
-        ao_wake: Optional[Callable[[str], None]] = None
+        ao_wake: Optional[Callable[[str], None]] = None,
+        ao_barge_in: Optional[Callable[[], None]] = None,
     ) -> bool:
         """Inicia captura contínua com pipeline completo."""
         if not self.__ligado or self.__modo_texto:
@@ -164,6 +201,7 @@ class OuvidosV2:
         self.__ao_nivel = ao_nivel
         self.__ao_frase = ao_frase
         self.__ao_wake = ao_wake
+        self.__ao_barge_in = ao_barge_in
 
         try:
             import pyaudio
@@ -250,6 +288,17 @@ class OuvidosV2:
                     self.__vad_wrapper.reset()
                 continue
 
+            # Streaming STT (Vosk): segmentação feita pelo próprio recognizer
+            if hasattr(self.__stt_backend, "accept_waveform"):
+                try:
+                    if self.__stt_backend.accept_waveform(data):
+                        texto = self.__stt_backend.get_result()
+                        if texto and self.__ao_frase:
+                            self.__ao_frase(texto)
+                except Exception:
+                    pass
+                continue
+
             # Pipeline: VAD -> segmenta frases
             frase_audio = self.__vad_wrapper.process_frame(data)
             if frase_audio:
@@ -283,7 +332,8 @@ class OuvidosV2:
             temp_path = f.name
 
         try:
-            texto = self.__stt_backend.transcribe(temp_path)
+            with self.__stt_lock:
+                texto = self.__stt_backend.transcribe(temp_path)
             if texto and self.__ao_frase:
                 texto = texto.strip()
                 if texto:
@@ -352,11 +402,20 @@ class OuvidosAdapter:
     def alternar(self) -> bool:
         return self.__ouvidos_v2.alternar()
 
-    def iniciar_continuo(self, ao_nivel=None, ao_frase=None) -> bool:
-        return self.__ouvidos_v2.iniciar_continuo(ao_nivel, ao_frase)
+    def iniciar_continuo(self, ao_nivel=None, ao_frase=None, ao_wake=None, ao_barge_in=None) -> bool:
+        return self.__ouvidos_v2.iniciar_continuo(ao_nivel, ao_frase, ao_wake, ao_barge_in)
+
+    def set_barge_in_callback(self, callback=None):
+        return self.__ouvidos_v2.set_barge_in_callback(callback)
 
     def parar_continuo(self) -> None:
         self.__ouvidos_v2.parar_continuo()
+
+    def orion_comecou_falar(self) -> None:
+        self.__ouvidos_v2.orion_comecou_falar()
+
+    def orion_parou_falar(self) -> None:
+        self.__ouvidos_v2.orion_parou_falar()
 
     def escutar(self) -> str:
         return self.__ouvidos_v2.escutar()

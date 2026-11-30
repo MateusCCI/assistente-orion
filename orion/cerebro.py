@@ -39,6 +39,7 @@ class AgnesCerebro(Cerebro):
                 *self.__historico_para_api(historico),
                 {"role": "user", "content": pergunta},
             ],
+            max_tokens=300,
         )
         return (resposta.choices[0].message.content or "").strip() or "Fiquei mudo, chefe."
 

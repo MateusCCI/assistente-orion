@@ -17,7 +17,7 @@ def main():
     print("=== Configuração Porcupine Wake Word ===\n")
     
     # Verifica se já tem access key
-    env_path = Path(__file__).parent / ".env"
+    env_path = Path(__file__).resolve().parent.parent / ".env"
     if env_path.exists():
         with open(env_path) as f:
             content = f.read()

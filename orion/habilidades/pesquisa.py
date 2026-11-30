@@ -7,6 +7,25 @@ from .base import Habilidade
 
 VERBOS = {"pesquisa", "pesquisar", "busca", "busque", "procure", "google"}
 
+# Gatilhos de "informação atual": quando a frase contém um destes termos,
+# o Orion busca na web em vez de tentar responder de memória (que falha
+# em dados em tempo real como cotação, clima, notícias).
+GATILHOS_ATUAIS = {
+    "dólar", "dolar", "cotação", "cotacao", "câmbio", "cambio",
+    "bitcoin", "preço", "preco", "cotação", "bitcoin",
+    "notícia", "noticia", "notícias", "noticias", "manchete", "manchetes",
+    "clima", "temperatura", "chuva", "sol", "previsão", "previsao",
+    "agora", "atual", "atualizado", "últimas", "ultimas",
+}
+
+# Verbos que indicam OUTRAS habilidades: se a frase começar com um
+# destes, não tratamos como pesquisa (hora/abrir/música/etc. vêm antes).
+VERBOS_OUTROS = {
+    "abre", "abra", "abrir", "toca", "tocar", "põe", "poe", "bota", "coloca",
+    "cria", "criar", "gera", "gerar", "escreve", "escrever", "faz", "fazer",
+    "roda", "rodar", "rode", "executa", "executar",
+}
+
 
 class Pesquisar(Habilidade):
     nome = "pesquisa"
@@ -17,7 +36,17 @@ class Pesquisar(Habilidade):
 
     def sabe_executar(self, frase: str) -> bool:
         tokens = frase.lower().strip().split()
-        return bool(tokens) and tokens[0] in VERBOS
+        if not tokens:
+            return False
+        # Comando explícito de pesquisa
+        if tokens[0] in VERBOS:
+            return True
+        # Não rouba comando de outra habilidade
+        if tokens[0] in VERBOS_OUTROS:
+            return False
+        # Gatilho de informação atual (linguagem natural)
+        low = frase.lower()
+        return any(g in low for g in GATILHOS_ATUAIS)
 
     def executar(self, frase: str) -> str:
         termo = self.__extrair_termo(frase)
@@ -41,6 +70,10 @@ class Pesquisar(Habilidade):
     @staticmethod
     def __extrair_termo(frase: str) -> str:
         tokens = frase.lower().strip().split()
-        while tokens and tokens[0] in VERBOS | {"sobre", "na", "internet", "o", "a"}:
-            tokens.pop(0)
-        return " ".join(tokens)
+        # Comando explícito: tira o verbo e conectores
+        if tokens and tokens[0] in VERBOS:
+            while tokens and tokens[0] in VERBOS | {"sobre", "na", "internet", "o", "a"}:
+                tokens.pop(0)
+            return " ".join(tokens)
+        # Linguagem natural: usa a frase inteira (DDGS lida bem com perguntas)
+        return frase.strip().rstrip("?").strip()

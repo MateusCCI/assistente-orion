@@ -1,0 +1,89 @@
+COMO ABRIR O ORION (assistente virtual)
+=======================================
+
+ABRIR AGORA (neste notebook)
+----------------------------
+cd /media/pam/Ext4Arquivos/Projetos/10-Projetos/10.15-Orion
+source .venv/bin/activate
+python main.py
+
+Se preferir testar sem voz/rede primeiro:
+python main.py --texto --eco --sem-voz --terminal
+
+1) Pre-requisitos do sistema (uma vez)
+--------------------------------------
+sudo apt install -y python3.12-venv python3.12-dev build-essential \
+                    espeak-ng mpv portaudio19-dev python3-tk
+
+2) Ambiente Python (uma vez)
+----------------------------
+cd /media/pam/Ext4Arquivos/Projetos/10-Projetos/10.15-Orion
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+3) Configurar segredos (.env) (uma vez)
+---------------------------------------
+Copie .env.example para .env e preencha:
+  ORION_API_KEY=...        (chave Gemini)
+  AGNES_API_KEY=...        (chave Agnes; base URL apihub.agnes-ai.com/v1)
+  AGNES_BASE_URL=https://apihub.agnes-ai.com/v1
+  AGNES_MODELO=agnes-2.5-flash
+  ORION_DONO=Mateus        (seu nome)
+  ORION_SENHA=...          (frase de destravar)
+  ORION_VOZ=google          (ou edge-antonio, piper, espeak, google)
+  VOSK_MODEL_PATH=...      (caminho do modelo Vosk)
+
+4) Cadastrar seu rosto (uma vez, voce na frente da camera)
+---------------------------------------------------------
+python cadastrar_rosto.py
+
+5) Abrir o app
+--------------
+Janela completa (padrao):
+  python main.py
+
+Modo terminal (sem janela):
+  python main.py --terminal
+
+Modo texto (digita em vez de falar, sem mic):
+  python main.py --texto
+
+Modo offline (cerebro Eco, sem internet):
+  python main.py --eco
+
+Sem voz (so escrito na tela):
+  python main.py --sem-voz
+
+Sem frase-senha (demo livre, todos sao dono):
+  python main.py --aberto
+
+Combinacoes uteis:
+  python main.py --texto --eco --sem-voz --terminal
+
+6) Mudar a voz dentro do app
+----------------------------
+Na janela, clique no botao VOICE (painel de controles) para alternar
+entre as vozes disponiveis: Google, Edge (Antonio/Francisca/Thalita),
+Piper (offline), espeak, silenciosa. A voz atual aparece no botao.
+
+Para fixar uma voz padrao, edite ORION_VOZ no .env:
+  ORION_VOZ=edge-antonio   (Edge Microsoft, muito natural)
+  ORION_VOZ=piper          (Piper offline)
+  ORION_VOZ=google          (Google TTS online)
+  ORION_VOZ=espeak         (espeak offline)
+
+7) Testes
+---------
+.venv/bin/python -m unittest discover -s testes -t .
+.venv/bin/python testes/smoke_janela.py
+
+8) Observacoes
+--------------
+- A janela abre em 1280x720; precisa de Tkinter (python3-tk).
+- Se o microfone nao for detectado, o app cai para digitacao.
+- Para configurar wake word (Porcupine), rode:
+    python scripts/configurar_porcupine.py
+- Para parar: diga "tchau" ou feche a janela.
+- Vozes Edge/Piper precisam de mpv instalado (apt install mpv).
+"""
