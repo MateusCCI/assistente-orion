@@ -45,6 +45,18 @@ Entrega: 30/11/2026 · Apresentação: 01/12/2026.
 - **Skill nova sombreia habilidade clássica**: o `RoteadorHibrido` checa
   o registry ANTES das habilidades antigas. Duas fontes da mesma
   informação (ex.: hora) precisam concordar — há teste pra isso.
+- **Memória é consultada, não só gravada** (30/11): `Memoria.historico_com_lembrancas()`
+  busca trechos antigos no FAISS e entrega ao cérebro. Antes o índice era
+  escrito e nunca lido (código morto).
+- **Histórico vale nos dois cérebros** (30/11): a Agnes já usava o
+  histórico; o Gemini ignorava. Agora ele monta a conversa em
+  `user`/`model` e lembra o que foi dito há duas falas.
+- **Wake word: só Porcupine** (30/11): openWakeWord (quebrado) e o
+  "frase simples" (STT a cada 200ms, nunca executava) foram removidos.
+  Sem `PORCUPINE_ACCESS_KEY`, `criar_wake_word()` devolve `None` e o
+  pipeline segue sem wake word.
+- **Flags de áudio** (30/11): `--vad`, `--stt`, `--wake` — trocar motor
+  sem editar código (senão WebRTC/Silero/Google viram código morto).
 
 ## Comandos
 
@@ -53,12 +65,13 @@ source .venv/bin/activate
 python main.py                      # janela completa (padrão)
 python main.py --texto --eco --sem-voz --terminal   # núcleo sem rede/mic
 python cadastrar_rosto.py           # cadastro do dono (uma vez)
-python -m unittest discover -s testes -t .          # 38 testes
+python -m unittest discover -s testes -t .          # 39 testes
 python testes/smoke_janela.py       # janela abre/fecha sozinha
+python main.py --vad webrtc         # troca o detector de fala
 ```
 
 Pacotes de sistema: `sudo apt install -y python3.12-venv python3.12-dev
-build-essential espeak-ng mpv portaudio19-dev python3-tk`
+build-essential mpv portaudio19-dev python3-tk`
 
 ## Pendências (atualizado 30/11)
 

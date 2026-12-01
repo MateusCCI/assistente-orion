@@ -26,8 +26,8 @@ class SkillNotas(SkillBase):
         },
     )
 
-    def __init__(self, config: Dict = None, cerebro=None):
-        super().__init__(config, cerebro)
+    def __init__(self, config: Dict = None, cerebro=None, boca=None):
+        super().__init__(config, cerebro, boca)
         config = config or {}
         self.arquivo_dados = Path(config.get("arquivo_dados", "notas_orion.json"))
         self.max_notas = config.get("max_notas", 100)

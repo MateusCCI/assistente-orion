@@ -44,14 +44,22 @@ API_KEY = os.getenv("ORION_API_KEY", "")
 # curtas do Orion. Se um dia quiser mais capacidade, troque a linha.
 MODELO_GEMINI = "gemini-flash-lite-latest"
 
-# Qual voz preferir: "espeak" (offline) ou "google" (natural, online).
-# Se a preferida não estiver disponível, a fábrica escolhe outra.
-BOCA_PREFERIDA = os.getenv("ORION_VOZ", "google")
+# Qual voz preferir: "edge-antonio" (natural, online), "piper" (neural
+# offline) ou "silenciosa". Se a preferida não estiver disponível, a
+# fábrica escolhe a melhor que existir (ver orion/boca.py).
+BOCA_PREFERIDA = os.getenv("ORION_VOZ", "edge-antonio")
 
 # Pastas de dados do projeto
 PASTA_CONVERSAS = RAIZ / "conversas"
 PASTA_PESSOAS = RAIZ / "pessoas"
 PASTA_SCRIPTS = RAIZ / "scripts_gerados"
+
+# Modelo do Vosk (transcrição offline). O caminho é DERIVADO da raiz do
+# projeto, não fixo no .env: assim o projeto roda em qualquer pasta e o
+# Vosk nunca "desaparece" se alguém esquecer de carregar o .env antes.
+MODELO_VOSK = Path(
+    os.getenv("VOSK_MODEL_PATH") or RAIZ / "scripts" / "models" / "vosk-model-pt-br"
+)
 
 # A personalidade define o "jeito de ser" das respostas
 PERSONALIDADE = (

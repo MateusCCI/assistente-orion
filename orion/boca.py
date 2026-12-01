@@ -1,7 +1,15 @@
 """Boca do Orion: transforma texto em voz.
 
-Toda boca fala do seu jeito -- o Orion nao sabe qual esta usando.
-E o polimorfismo: uma mensagem ("falar"), muitos comportamentos.
+Toda boca fala do seu jeito — o Orion não sabe qual está usando.
+Isso é polimorfismo: uma mensagem ("falar"), muitas implementações.
+
+Vozes disponíveis (decisão de 30/11, a pedido do dono):
+- Edge TTS: voz neural da Microsoft, natural. É a padrão.
+- Piper: voz neural offline, para quando não houver internet.
+- Silenciosa: só escreve na tela.
+
+As vozes robóticas foram removidas: o espeak-ng (timbre de terminal)
+e o Google TTS (gTTS), que era o que aparecia como "Google BR".
 """
 import shutil
 import subprocess
@@ -10,163 +18,38 @@ import threading
 from abc import ABC, abstractmethod
 from pathlib import Path
 
+# Raiz do projeto: os binários do .venv são achados por caminho absoluto,
+# então a voz funciona mesmo rodando o Orion de outra pasta.
+RAIZ = Path(__file__).resolve().parent.parent
+PASTA_VOZES = RAIZ / "vozes" / "piper"
+MODELO_PIPER = PASTA_VOZES / "pt_BR-faber-medium.onnx"
+
+
+def _binario(nome: str) -> str | None:
+    """Acha um executável no sistema ou no .venv do projeto."""
+    achado = shutil.which(nome)
+    if achado:
+        return achado
+    no_venv = RAIZ / ".venv" / "bin" / nome
+    return str(no_venv) if no_venv.exists() else None
+
 
 class Boca(ABC):
     """Contrato: toda boca precisa falar um texto."""
 
     @abstractmethod
     def falar(self, texto: str) -> None:
-        """Escreve na tela e, se houver audio, fala em voz alta."""
+        """Escreve na tela e, se houver áudio, fala em voz alta."""
 
     def parar(self) -> None:
         """Interrompe a fala atual, se houver."""
-        pass
-
-
-class BocaEspeak(Boca):
-    """Voz offline via espeak-ng: timbre de terminal de nave.
-
-    Suporta multiplas vozes masculinas em portugues:
-    - pt-br: Portugues do Brasil (masculino, padrao)
-    - pt: Portugues de Portugal (masculino)
-    Variantes via pitch/speed: grave, medio, agudo, rapido, lento
-    """
-
-    # Vozes masculinas disponiveis (pt-BR e pt-PT)
-    VOZES_DISPONIVEIS = {
-        "pt-br": "Portugues Brasil (padrao)",
-        "pt": "Portugal (masculino)",
-    }
-
-    # Variantes de pitch/speed para criar "personagens" diferentes
-    VARIANTES = {
-        "padrao":     {"voice": "pt-br", "pitch": 50, "speed": 150},
-        "grave":      {"voice": "pt-br", "pitch": 30, "speed": 140},
-        "muito_grave": {"voice": "pt-br", "pitch": 20, "speed": 130},
-        "rapido":     {"voice": "pt-br", "pitch": 50, "speed": 180},
-        "lento":      {"voice": "pt-br", "pitch": 50, "speed": 120},
-        "portugal":   {"voice": "pt",    "pitch": 50, "speed": 150},
-        "portugal_grave": {"voice": "pt", "pitch": 30, "speed": 140},
-    }
-
-    def __init__(self, variante: str = "padrao"):
-        self.__disponivel = shutil.which("espeak-ng") is not None
-        if not self.__disponivel:
-            print("(aviso: espeak-ng nao instalado -- rodando sem som)")
-        self.__variante = variante if variante in self.VARIANTES else "padrao"
-        self.__config = self.VARIANTES[self.__variante]
-        self.__processo = None
-        self.__lock = threading.Lock()
-
-    @property
-    def variante(self) -> str:
-        return self.__variante
-
-    @property
-    def variantes_disponiveis(self) -> list[str]:
-        return list(self.VARIANTES.keys())
-
-    def falar(self, texto: str) -> None:
-        print(f"\nOrion [{self.__variante}]: {texto}")
-        if self.__disponivel:
-            cfg = self.__config
-            proc = subprocess.Popen(
-                ["espeak-ng", "-v", cfg["voice"], "-p", str(cfg["pitch"]), "-s", str(cfg["speed"]), texto],
-            )
-            with self.__lock:
-                self.__processo = proc
-            proc.wait()
-            with self.__lock:
-                if self.__processo is proc:
-                    self.__processo = None
-
-    def parar(self) -> None:
-        with self.__lock:
-            proc = self.__processo
-            self.__processo = None
-        if proc is not None:
-            try:
-                proc.terminate()
-                proc.wait(timeout=0.5)
-            except Exception:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-            print("(fala interrompida)")
-
-
-class BocaGoogle(Boca):
-    """Voz natural online: o Google gera o audio, o mpv toca.
-
-    gTTS nao permite escolher voz masculina/feminina diretamente,
-    mas podemos usar lang='pt' (Brasil) ou lang='pt-pt' (Portugal).
-    """
-
-    def __init__(self, regiao: str = "br"):
-        self.__disponivel = shutil.which("mpv") is not None
-        if not self.__disponivel:
-            print("(aviso: mpv nao instalado -- voz natural desligada)")
-        self.__regiao = regiao  # "br" ou "pt"
-        self.__lang = "pt" if regiao == "br" else "pt-pt"
-        self.__processo = None
-        self.__lock = threading.Lock()
-
-    @property
-    def regiao(self) -> str:
-        return self.__regiao
-
-    def falar(self, texto: str) -> None:
-        print(f"\nOrion [Google {self.__regiao.upper()}]: {texto}")
-        if not self.__disponivel:
-            return
-        try:
-            from gtts import gTTS
-
-            with tempfile.TemporaryDirectory() as pasta:
-                arquivo = Path(pasta) / "fala.mp3"
-                gTTS(text=texto, lang=self.__lang).save(str(arquivo))
-                proc = subprocess.Popen(
-                    ["mpv", "--no-video", "--really-quiet", str(arquivo)],
-                )
-                with self.__lock:
-                    self.__processo = proc
-                proc.wait()
-                with self.__lock:
-                    if self.__processo is proc:
-                        self.__processo = None
-        except Exception:
-            print("(sem internet pra voz natural -- falando por escrito)")
-
-    def parar(self) -> None:
-        with self.__lock:
-            proc = self.__processo
-            self.__processo = None
-        if proc is not None:
-            try:
-                proc.terminate()
-                proc.wait(timeout=0.5)
-            except Exception:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-            print("(fala interrompida)")
-
-
-class BocaSilenciosa(Boca):
-    """Plano B definitivo: apenas escreve na tela."""
-
-    def falar(self, texto: str) -> None:
-        print(f"\nOrion: {texto}")
-
 
 
 class BocaEdge(Boca):
-    """Voz natural online via Edge TTS (Microsoft Azure).
+    """Voz neural online da Microsoft (Edge TTS).
 
-    Soa como as vozes usadas em vídeos de IA do YouTube. Requer
-    internet e o pacote edge-tts (pip install edge-tts).
+    Soa como as vozes de vídeo de IA. Precisa de internet e do pacote
+    edge-tts; o áudio é tocado pelo mpv.
     """
 
     VOZES = {
@@ -177,12 +60,16 @@ class BocaEdge(Boca):
 
     def __init__(self, voz: str = "pt-BR-AntonioNeural"):
         self.__voz = voz
-        self.__edge_bin = shutil.which("edge-tts") or ".venv/bin/edge-tts"
-        self.__disponivel = shutil.which("mpv") is not None and Path(self.__edge_bin).exists()
+        self.__edge_bin = _binario("edge-tts")
+        self.__disponivel = self.__edge_bin is not None and _binario("mpv") is not None
         if not self.__disponivel:
-            print("(aviso: Edge TTS indisponível -- instale edge-tts e mpv)")
+            print("(aviso: Edge TTS indisponível — precisa de edge-tts e mpv)")
         self.__processo = None
         self.__lock = threading.Lock()
+
+    @property
+    def disponivel(self) -> bool:
+        return self.__disponivel
 
     def falar(self, texto: str) -> None:
         print(f"\nOrion [Edge {self.__voz}]: {texto}")
@@ -192,17 +79,22 @@ class BocaEdge(Boca):
             with tempfile.TemporaryDirectory() as pasta:
                 arquivo = Path(pasta) / "fala.mp3"
                 subprocess.run(
-                    [self.__edge_bin, "--voice", self.__voz, "--text", texto, "--write-media", str(arquivo)],
-                    check=True, capture_output=True,
+                    [self.__edge_bin, "--voice", self.__voz,
+                     "--text", texto, "--write-media", str(arquivo)],
+                    check=True, capture_output=True, timeout=20,
                 )
+                proc = subprocess.Popen(["mpv", "--no-video", "--really-quiet", str(arquivo)])
                 with self.__lock:
-                    self.__processo = subprocess.Popen(
-                        ["mpv", "--no-video", "--really-quiet", str(arquivo)],
-                    )
-                    self.__processo.wait()
-                    self.__processo = None
+                    self.__processo = proc
+                # O wait fica FORA do lock: se ficasse dentro, o botão
+                # STOP (parar) esperaria a fala inteira para conseguir
+                # interromper — ou seja, nunca interromperia.
+                proc.wait()
+                with self.__lock:
+                    if self.__processo is proc:
+                        self.__processo = None
         except Exception:
-            print("(falha no Edge TTS -- sem áudio)")
+            print("(falha no Edge TTS — sem áudio)")
 
     def parar(self) -> None:
         with self.__lock:
@@ -217,48 +109,60 @@ class BocaEdge(Boca):
                     proc.kill()
                 except Exception:
                     pass
+            print("(fala interrompida)")
 
 
 class BocaPiper(Boca):
-    """Voz neural offline via Piper TTS.
+    """Voz neural OFFLINE (Piper): funciona sem internet.
 
-    Requer o binário piper e um modelo .onnx em vozes/piper/.
+    Precisa do binário piper e de um modelo .onnx em vozes/piper/.
+    É o plano B da demo: se a rede cair, o Orion continua falando.
     """
 
-    def __init__(self, modelo: str):
-        self.__modelo = modelo
+    def __init__(self, modelo: Path = MODELO_PIPER):
+        self.__modelo = str(modelo)
+        self.__piper_bin = _binario("piper")
+        self.__player = _binario("mpv") or _binario("aplay")
         self.__disponivel = (
-            (shutil.which("piper") is not None or Path(".venv/bin/piper").exists())
-            and (shutil.which("mpv") is not None or shutil.which("aplay") is not None)
-            and Path(modelo).exists()
+            self.__piper_bin is not None
+            and self.__player is not None
+            and Path(self.__modelo).exists()
         )
         if not self.__disponivel:
-            print(f"(aviso: Piper indisponível -- modelo {modelo} ou player ausente)")
+            print(f"(aviso: Piper indisponível — modelo ou player ausente)")
         self.__processo = None
         self.__lock = threading.Lock()
+
+    @property
+    def disponivel(self) -> bool:
+        return self.__disponivel
 
     def falar(self, texto: str) -> None:
         print(f"\nOrion [Piper]: {texto}")
         if not self.__disponivel:
             return
-        player = "mpv" if shutil.which("mpv") else "aplay"
-        piper_bin = shutil.which("piper") or ".venv/bin/piper"
         try:
             with tempfile.TemporaryDirectory() as pasta:
                 arquivo = Path(pasta) / "fala.wav"
                 subprocess.run(
-                    [piper_bin, "-m", self.__modelo, "-f", str(arquivo)],
-                    input=texto.encode("utf-8"),
-                    check=True, capture_output=True,
+                    [self.__piper_bin, "-m", self.__modelo, "-f", str(arquivo)],
+                    input=texto.encode("utf-8"), check=True,
+                    capture_output=True, timeout=20,
                 )
-                cmd = (["mpv", "--no-video", "--really-quiet", str(arquivo)]
-                       if player == "mpv" else ["aplay", "-q", str(arquivo)])
+                comando = (
+                    [self.__player, "--no-video", "--really-quiet", str(arquivo)]
+                    if Path(self.__player).name == "mpv"
+                    else [self.__player, "-q", str(arquivo)]
+                )
+                proc = subprocess.Popen(comando)
                 with self.__lock:
-                    self.__processo = subprocess.Popen(cmd)
-                    self.__processo.wait()
-                    self.__processo = None
+                    self.__processo = proc
+                proc.wait()
+                with self.__lock:
+                    if self.__processo is proc:
+                        self.__processo = None
         except Exception:
-            print("(falha no Piper TTS -- sem áudio)")
+            print("(falha no Piper TTS — sem áudio)")
 
     def parar(self) -> None:
         with self.__lock:
@@ -275,96 +179,56 @@ class BocaPiper(Boca):
                     pass
 
 
+class BocaSilenciosa(Boca):
+    """Plano B definitivo: apenas escreve na tela."""
+
+    def falar(self, texto: str) -> None:
+        print(f"\nOrion: {texto}")
+
+
 def criar_boca(preferencia: str) -> Boca:
-    """Fabrica: escolhe a melhor boca disponivel no sistema.
+    """Fábrica: devolve a boca pedida, ou a melhor que existir.
 
-    Formatos aceitos:
-    - "google" / "google-br" / "google-pt" -> Google TTS
-    - "espeak" / "pt-br" / "pt" -> espeak-ng padrao
-    - "grave" / "muito_grave" / "rapido" / "lento" / "portugal" / "portugal_grave" -> espeak variantes
-    - "silenciosa" -> sem audio
-
-    A preferencia e uma INTENCAO; a disponibilidade e a REALIDADE.
-    A fabrica devolve a melhor combinacao das duas.
+    A preferência é uma INTENÇÃO; a disponibilidade é a REALIDADE —
+    a fábrica devolve a melhor combinação das duas.
     """
     pref = preferencia.lower().strip()
 
-    # Silenciosa (sem audio) - sempre disponivel
     if pref == "silenciosa":
         return BocaSilenciosa()
 
-    # Google TTS variants
-    if pref.startswith("google"):
-        if shutil.which("mpv"):
-            regiao = "pt" if pref.endswith("pt") else "br"
-            return BocaGoogle(regiao)
-        # fallback para espeak
-        print("(Google TTS indisponivel -- caindo para espeak-ng)")
-
-    # espeak-ng variants (male voices)
-    if pref in BocaEspeak.VARIANTES:
-        if shutil.which("espeak-ng"):
-            return BocaEspeak(pref)
-        print("(espeak-ng indisponivel)")
-
-    # Aliases para vozes espeak
-    aliases = {
-        "pt-br": "padrao",
-        "pt": "portugal",
-        "brasil": "padrao",
-        "brazil": "padrao",
-        "masculino": "padrao",
-        "male": "padrao",
-    }
-    if pref in aliases and shutil.which("espeak-ng"):
-        return BocaEspeak(aliases[pref])
-
-    # Edge TTS (Microsoft) - vozes naturais online
-    if pref.startswith("edge"):
-        voz = BocaEdge.VOZES.get(pref, "pt-BR-AntonioNeural")
-        if pref in BocaEdge.VOZES:
-            voz = BocaEdge.VOZES[pref]
-        return BocaEdge(voz)
-
-    # Piper TTS (neural offline)
     if pref.startswith("piper"):
-        raiz = Path(__file__).resolve().parent.parent
-        modelo = raiz / "vozes" / "piper" / "pt_BR-faber-medium.onnx"
-        return BocaPiper(str(modelo))
+        boca = BocaPiper()
+        if boca.disponivel:
+            return boca
+        print("(Piper indisponível — tentando Edge TTS)")
 
-    # Default: espeak padrao se disponivel
-    if shutil.which("espeak-ng"):
-        return BocaEspeak("padrao")
+    if pref.startswith("edge") or pref in ("", "auto"):
+        voz = BocaEdge.VOZES.get(pref, "pt-BR-AntonioNeural")
+        boca = BocaEdge(voz)
+        if boca.disponivel:
+            return boca
+        print("(Edge TTS indisponível — tentando Piper offline)")
 
+    # Plano B: voz neural offline. Se nem ela existir, só texto.
+    piper = BocaPiper()
+    if piper.disponivel:
+        return piper
     return BocaSilenciosa()
 
 
 def listar_vozes_disponiveis() -> dict:
-    """Retorna dicionario com todas as vozes disponiveis no sistema."""
-    vozes = {"google": {}, "espeak": {}, "silenciosa": "Sem audio (apenas texto)"}
+    """Vozes que REALMENTE podem ser usadas nesta máquina."""
+    vozes: dict = {}
 
-    if shutil.which("mpv"):
-        vozes["google"]["google-br"] = "Google TTS - Portugues Brasil"
-        vozes["google"]["google-pt"] = "Google TTS - Portugues Portugal"
+    edge = BocaEdge()
+    if edge.disponivel:
+        vozes["edge"] = {
+            chave: f"Edge TTS — {nome}" for chave, nome in BocaEdge.VOZES.items()
+        }
 
-    if shutil.which("espeak-ng"):
-        for key, desc in BocaEspeak.VARIANTES.items():
-            cfg = BocaEspeak.VARIANTES[key]
-            vozes["espeak"][key] = f"espeak-ng {cfg['voice'].upper()} pitch={cfg['pitch']} speed={cfg['speed']}"
-
-    # Edge TTS
-    edge_bin = shutil.which("edge-tts") or ".venv/bin/edge-tts"
-    if Path(edge_bin).exists() and shutil.which("mpv"):
-        vozes["edge"] = {}
-        for key, voice in BocaEdge.VOZES.items():
-            vozes["edge"][key] = f"Edge TTS - {voice}"
-
-    # Piper TTS
-    raiz = Path(__file__).resolve().parent.parent
-    modelo_piper = raiz / "vozes" / "piper" / "pt_BR-faber-medium.onnx"
-    if modelo_piper.exists() and (shutil.which("mpv") or shutil.which("aplay")):
-        vozes["piper"] = {}
-        vozes["piper"]["piper"] = "Piper TTS - pt_BR faber (offline)"
+    if BocaPiper().disponivel:
+        vozes["piper"] = {"piper": "Piper TTS — pt_BR faber (offline)"}
 
     vozes["silenciosa"] = "Silenciosa (apenas texto)"
     return vozes

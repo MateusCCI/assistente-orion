@@ -369,6 +369,15 @@ class TesteMemoria(unittest.TestCase):
             self.assertIn('"dono"', conteudo)
             self.assertIn("data_e_hora", conteudo)
 
+    def testa_historico_com_lembrancas_sem_indice_nao_quebra(self):
+        """Sem embeddings (máquina fraca), a busca devolve nada e o
+        histórico da sessão continua intacto."""
+        with tempfile.TemporaryDirectory() as pasta:
+            memoria = Memoria(Path(pasta), inicializar_embeddings=False)
+            memoria.lembrar("dono", "meu nome é Mateus")
+            historico = memoria.historico_com_lembrancas("qual meu nome?")
+            self.assertEqual(historico, [{"quem": "dono", "texto": "meu nome é Mateus"}])
+
 
 class TesteRoteador(unittest.TestCase):
     def testa_ordem_vai_para_habilidade(self):

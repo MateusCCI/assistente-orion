@@ -198,6 +198,29 @@ class Memoria:
             for r in self.__historico
         ]
 
+    def historico_com_lembrancas(self, pergunta: str, k: int = 3) -> list[dict]:
+        """Histórico da sessão + o que já foi dito em conversas antigas (RAG).
+
+        É isso que faz o Orion lembrar entre sessões: o diário é indexado
+        por embeddings, e aqui os trechos mais parecidos com a pergunta
+        voltam como a primeira fala — rotulada, pra ninguém achar que foi
+        dita agora.
+        """
+        da_sessao = {r.texto for r in self.__historico}
+        antigas = [
+            item for item in self.buscar_semantica(pergunta, k=k * 2)
+            if item["texto"] not in da_sessao
+        ][:k]
+        if not antigas:
+            return self.historico
+        resumo = "; ".join(
+            f"{item['falante']} disse: {item['texto']}" for item in antigas
+        )
+        return [{
+            "quem": "sistema",
+            "texto": f"Lembranças de conversas antigas (podem estar desatualizadas): {resumo}",
+        }] + self.historico
+
     def lembrar(self, falante: str, texto: str) -> None:
         """Guarda uma fala na memória da sessão e no diário."""
         registro = Registro(falante, texto)

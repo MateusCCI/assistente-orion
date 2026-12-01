@@ -7,11 +7,9 @@ Suporta múltiplos backends:
 - faster-whisper: Python wrapper do whisper.cpp com CTranslate2
 """
 import os
-import tempfile
-import threading
 from abc import ABC, abstractmethod
-from pathlib import Path
-from typing import Optional, Callable
+
+from .config import MODELO_VOSK
 
 
 class STTBackend(ABC):
@@ -75,11 +73,14 @@ class VoskSTT(STTBackend):
     def __init__(self, model_path: str = None, language: str = "pt"):
         self._model = None
         self._rec = None
-        self._model_path = model_path or os.environ.get("VOSK_MODEL_PATH")
+        # MODELO_VOSK já aponta pra scripts/models/vosk-model-pt-br quando
+        # o .env não define nada (ver config.py).
+        self._model_path = str(model_path or MODELO_VOSK)
         self._init_model()
 
     def _init_model(self) -> bool:
         if not self._model_path or not os.path.exists(self._model_path):
+            print(f"(modelo Vosk não encontrado em {self._model_path})")
             return False
 
         try:
@@ -164,24 +165,6 @@ class VoskSTT(STTBackend):
             return self._corrigir(texto)
         except Exception:
             return ""
-
-    def get_partial(self) -> str:
-        rec = getattr(self, "_stream_rec", None)
-        if rec is None:
-            return ""
-        try:
-            import json
-            return json.loads(rec.PartialResult()).get("partial", "")
-        except Exception:
-            return ""
-
-    def reset_stream(self) -> None:
-        rec = getattr(self, "_stream_rec", None)
-        if rec is not None:
-            try:
-                rec.Reset()
-            except Exception:
-                pass
 
 class WhisperCPPSTT(STTBackend):
     """STT via whisper.cpp (offline, alta qualidade).

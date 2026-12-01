@@ -13,7 +13,7 @@ python main.py --texto --eco --sem-voz --terminal
 1) Pre-requisitos do sistema (uma vez)
 --------------------------------------
 sudo apt install -y python3.12-venv python3.12-dev build-essential \
-                    espeak-ng mpv portaudio19-dev python3-tk
+                    mpv portaudio19-dev python3-tk
 
 2) Ambiente Python (uma vez)
 ----------------------------
@@ -31,8 +31,8 @@ Copie .env.example para .env e preencha:
   AGNES_MODELO=agnes-2.5-flash
   ORION_DONO=Mateus        (seu nome)
   ORION_SENHA=...          (frase de destravar)
-  ORION_VOZ=google          (ou edge-antonio, piper, espeak, google)
-  VOSK_MODEL_PATH=...      (caminho do modelo Vosk)
+  ORION_VOZ=edge-antonio   (voz padrao: Edge TTS, natural)
+  VOSK_MODEL_PATH=...      (opcional: o padrao ja aponta pra scripts/models)
 
 4) Cadastrar seu rosto (uma vez, voce na frente da camera)
 ---------------------------------------------------------
@@ -61,17 +61,28 @@ Sem frase-senha (demo livre, todos sao dono):
 Combinacoes uteis:
   python main.py --texto --eco --sem-voz --terminal
 
+6.1) Ajustar o audio sem editar codigo
+--------------------------------------
+  python main.py --vad webrtc      (detector de fala: simple|webrtc|silero)
+  python main.py --stt vosk        (transcricao: auto|vosk|google|faster-whisper)
+  python main.py --wake porcupine  (precisa de PORCUPINE_ACCESS_KEY no .env)
+
+Se o Orion "nao te ouvir" no ensaio, teste --vad webrtc antes de mexer
+em qualquer arquivo.
+
 6) Mudar a voz dentro do app
 ----------------------------
 Na janela, clique no botao VOICE (painel de controles) para alternar
-entre as vozes disponiveis: Google, Edge (Antonio/Francisca/Thalita),
-Piper (offline), espeak, silenciosa. A voz atual aparece no botao.
+entre as vozes disponiveis: Edge (Antonio/Francisca/Thalita), Piper
+(offline) e silenciosa. A voz atual aparece no botao.
 
 Para fixar uma voz padrao, edite ORION_VOZ no .env:
-  ORION_VOZ=edge-antonio   (Edge Microsoft, muito natural)
-  ORION_VOZ=piper          (Piper offline)
-  ORION_VOZ=google          (Google TTS online)
-  ORION_VOZ=espeak         (espeak offline)
+  ORION_VOZ=edge-antonio   (Edge Microsoft, muito natural — padrao)
+  ORION_VOZ=edge-francisca (voz feminina)
+  ORION_VOZ=piper          (Piper neural offline)
+  ORION_VOZ=silenciosa     (so texto)
+
+As vozes roboticas (espeak-ng e Google TTS) foram removidas em 30/11.
 
 7) Testes
 ---------

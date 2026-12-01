@@ -6,6 +6,7 @@
 |---|------|-------------------|-------------|--------|
 | 1 | Pipeline V2 ativo | `main.py` usa `OuvidosV2`; microfone real capta, VAD segmenta, STT transcreve, wake word dispara | Rodar `python main.py`, falar "Orion que horas são" → responde | ✅ **DONE** |
 | 2 | Porcupine wake word | Access key configurada; "Orion" acorda o assistente sem frase-senha | Falar "Orion" → LED/reator muda cor, pronto pra comando | ⏸️ **OPCIONAL** (precisa de conta Picovoice; ver nota abaixo) |
+| 2b | Wake word que funciona | O gancho roda ANTES do STT (antes era inalcançável) e só usa Porcupine | `python main.py --wake porcupine` com a chave no `.env` | ✅ **CORRIGIDO** (30/11) |
 | 3 | Vosk PT-BR | Modelo baixado em `models/vosk-model-pt-br`; STT offline funciona sem internet | Desligar net, falar → transcreve | ✅ **DONE** (modelo baixado, `VOSK_MODEL_PATH` no .env, `criar_stt('vosk')` funciona) |
 | 4 | Skill Timer/Alarme | "timer 5 minutos", "alarme 14:30", "cronômetro" funcionam; notificação sonora/visual | Testar cada comando | ✅ **DONE** |
 | 6 | Barge-in real | Orion fala → usuário fala → Orion para instantaneamente e processa nova fala | Orion lendo texto longo → interromper → processa interrupção | ✅ **DONE** (pipeline notifica `orion_comecou_falar/parou_falar`, VAD threshold reduzido durante fala, callback `ao_barge_in` para `boca.parar()`) |
@@ -54,3 +55,25 @@ de verdade:
 | "cria um script que soma **dois** números" virava "E aí, chefe" | skills casavam pedaço de palavra ("d**oi**s" ⊃ "oi") | comparação por palavra inteira no `SkillBase.sabe_executar` | `TesteSkillsNaoRoubamComando` |
 | "o que é polimorfismo **em uma** frase?" virava previsão do tempo | skill de clima aceitava qualquer frase com "em/na/no/para" | palavra de clima passou a ser obrigatória | `TesteSkillClima` |
 | "anota aí: X" guardava "aí: X" | extração pegava o enchimento da fala | limpa conectivos no começo | manual |
+| Gemini esquecia a conversa | `GeminiCerebro` ignorava o `historico` (só a Agnes usava) | monta a conversa em `user`/`model` | teste ao vivo |
+| RAG escrito e nunca lido | `buscar_semantica()` existia, ninguém chamava | `Memoria.historico_com_lembrancas()` alimenta o cérebro | `TesteMemoria` |
+| Wake word inalcançável | checagem ficava depois do `continue` do Vosk | movida para antes do STT | — |
+| openWakeWord quebrado | API da lib mudou; modelo nunca carregava | removido (só Porcupine) | — |
+| 8 imports e 4 métodos sem uso | sobras de refatoração | removidos | varredura AST |
+
+---
+
+## Limpeza de 30/11 (código para entrega)
+
+Varredura automática de imports e definições sem uso:
+
+| Removido | Onde |
+|---|---|
+| `SkillBase.get_ajuda`, `SkillRegistry.executar_por_nome` | `_skills_core.py` |
+| `Boca.variantes_disponiveis` | `boca.py` |
+| `Assistente.aguardando_nome`, `OuvidosV2.orion_falando` | propriedades nunca lidas |
+| `VoskSTT.get_partial`, `reset_stream` | `stt.py` (streaming parcial não usado) |
+| `SimplePhraseWakeWord`, `OpenWakeWord` | `wakeword.py` (208 → 141 linhas) |
+| imports: `json`, `os`, `time`, `tempfile`, `threading`, `Path`, `Callable`, `Optional`, `np`, `ImageFilter`, `List`, `sys` | vários arquivos |
+
+Resultado: 0 import sem uso, 0 função órfã. `python -m compileall` limpo.

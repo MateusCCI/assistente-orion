@@ -11,7 +11,7 @@ Tudo aqui foi testado no dia 30/11. Se algo divergir, o problema é novo.
 cd /media/pam/Ext4Arquivos/Projetos/10-Projetos/10.15-Orion
 source .venv/bin/activate
 
-# 1) os testes passam? (38 testes, ~3s)
+# 1) os testes passam? (39 testes, ~3s)
 python -m unittest discover -s testes -t . 
 
 # 2) a janela abre e fecha? (~5s)
@@ -51,8 +51,17 @@ python main.py
 **Truque de efeito:** no item 5, interrompa o Orion enquanto ele fala (barge-in).
 Ele para na hora e escuta você — parece filme.
 
-**Ordem invertida se a internet cair:** faça 1, 2, 4, 5, 6 e 8 (todos offline).
-Só os itens 7 e 9 precisam de rede.
+**Ordem invertida se a internet cair:** faça 1, 2, 4, 5 e 6 (todos offline).
+Só os itens 7 (pesquisa), 8 (criar script — o texto vem do LLM) e 9 (música)
+precisam de rede.
+
+**Se o Orion não te ouvir** (acontece em sala barulhenta), abra com outro
+detector de fala e compare — sem editar nada:
+
+```bash
+python main.py --vad webrtc     # geralmente melhor com ruído de fundo
+python main.py --vad silero     # mais preciso, usa mais CPU
+```
 
 ---
 

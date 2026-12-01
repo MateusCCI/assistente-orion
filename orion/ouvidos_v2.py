@@ -66,6 +66,7 @@ class OuvidosV2:
         self.__nivel = 0.0
         self.__lock = threading.Lock()
         self.__fila_audio = queue.Queue(maxsize=100)
+        self.__fila_frases: queue.Queue[str] = queue.Queue()
         self.__stt_lock = threading.Lock()
 
         # Estado de barge-in
@@ -83,32 +84,30 @@ class OuvidosV2:
 
     @staticmethod
     def __ajustar_ganho_microfone() -> None:
-        """Baixa o ganho de captura no Linux (ALSA) para evitar clipping.
+        """Deixa o microfone audível, sem estourar (best-effort).
 
-        Em muitos notebooks o 'Capture' vem em 100% (30 dB), saturando o
-        sinal e fazendo o VAD achar que ha fala o tempo todo. Isso e
-        best-effort: se amixer nao existir ou falhar, segue normal.
+        Medido neste notebook (30/11): com o Capture em 100% (30 dB) o
+        ruído de fundo chega a ~6400 e o áudio satura — o VAD acha que
+        há fala o tempo todo. Em 50% o silêncio fica em ~760 e a fala em
+        ~2700, que é onde o detector separa bem. Por isso o ajuste é
+        feito no ALSA; o PipeWire só é desmutado, nunca tem o volume
+        forçado para baixo (era o que deixava o Orion surdo).
         """
         try:
             import shutil
             import subprocess
 
-            # PipeWire/WirePlumber (padrão no Ubuntu recente)
-            if shutil.which("wpctl"):
-                subprocess.run(
-                    ["wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", "0.4"],
-                    capture_output=True, text=True, timeout=3,
-                )
-            # ALSA (fallback)
+            def roda(*cmd: str) -> None:
+                subprocess.run(cmd, capture_output=True, text=True, timeout=3)
+
             if shutil.which("amixer"):
-                subprocess.run(
-                    ["amixer", "-c", "0", "set", "Capture", "50%"],
-                    capture_output=True, text=True, timeout=3,
-                )
-                subprocess.run(
-                    ["amixer", "-c", "0", "set", "Mic Boost", "0%"],
-                    capture_output=True, text=True, timeout=3,
-                )
+                # Placa 0 = placa de som interna (a do microfone).
+                roda("amixer", "-c", "0", "sset", "Capture", "50%")
+                roda("amixer", "-c", "0", "sset", "Mic Boost", "0%")
+                roda("amixer", "-c", "0", "sset", "Internal Mic Boost", "0%")
+            if shutil.which("wpctl"):
+                # Só garante que não está mudo; o volume fica como está.
+                roda("wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "0")
         except Exception:
             pass
 
@@ -130,12 +129,12 @@ class OuvidosV2:
         # STT
         self.__stt_backend = criar_stt(stt_backend)
 
-        # Wake Word
-        self.__wake_word = criar_wake_word(wake_word_backend, self.__stt_backend)
+        # Wake Word (opcional: só existe com a access key do Porcupine)
+        self.__wake_word = criar_wake_word(wake_word_backend)
 
         print(f"(Pipeline: VAD={type(self.__vad_backend).__name__}, "
               f"STT={type(self.__stt_backend).__name__}, "
-              f"WakeWord={type(self.__wake_word).__name__})")
+              f"WakeWord={type(self.__wake_word).__name__ if self.__wake_word else 'nenhum'})")
 
     @property
     def ligado(self) -> bool:
@@ -175,11 +174,6 @@ class OuvidosV2:
         # Restaura threshold normal
         if self.__vad_wrapper:
             self.__vad_wrapper.set_threshold_factor(1.0)
-
-    @property
-    def orion_falando(self) -> bool:
-        with self.__lock:
-            return self.__orion_falando
 
     def set_barge_in_callback(self, callback: Optional[Callable[[], None]]) -> None:
         """Define callback chamado quando barge-in é detectado."""
@@ -288,6 +282,19 @@ class OuvidosV2:
                     self.__vad_wrapper.reset()
                 continue
 
+            # Wake Word (Porcupine). Fica ANTES do STT de propósito: com o
+            # Vosk, o `continue` abaixo encerra o laço, então qualquer
+            # checagem depois dele nunca executaria.
+            if self.__wake_word and len(data) == self.__bytes_per_frame:
+                if self.__wake_word.process(data):
+                    if self.__ao_wake:
+                        try:
+                            self.__ao_wake(self.__wake_word.wake_words[0])
+                        except Exception:
+                            pass
+                    self.__vad_wrapper.reset()
+                    self.__wake_word.reset()
+
             # Streaming STT (Vosk): segmentação feita pelo próprio recognizer
             if hasattr(self.__stt_backend, "accept_waveform"):
                 try:
@@ -309,17 +316,6 @@ class OuvidosV2:
                     daemon=True
                 ).start()
                 continue
-
-            # Wake Word (roda em paralelo, menos frequente)
-            if self.__wake_word and len(data) == self.__bytes_per_frame:
-                if self.__wake_word.process(data):
-                    if self.__ao_wake:
-                        try:
-                            self.__ao_wake(self.__wake_word.wake_words[0])
-                        except Exception:
-                            pass
-                    self.__vad_wrapper.reset()
-                    self.__wake_word.reset()
 
     def __transcrever_frase(self, audio_data: bytes) -> None:
         """Transcreve áudio completo da frase."""
@@ -363,66 +359,27 @@ class OuvidosV2:
             wf.setframerate(16000)
             wf.writeframes(audio_data)
 
-    # Compatibilidade com API antiga
+    # ---------------- modo terminal (bloqueante) ----------------
+
     def escutar(self) -> str:
-        """Modo terminal: bloqueia até frase."""
+        """Devolve a próxima frase, esperando se preciso.
+
+        No modo texto, é o teclado. No modo voz sem janela
+        (`python main.py --terminal`), liga o pipeline contínuo e
+        espera a fila: sem isso, o laço do Assistente girava em falso
+        a 100% de CPU devolvendo "" para sempre.
+        """
         if self.__modo_texto:
             return input("\nVocê: ").strip()
-        # TODO: implementar modo síncrono se necessário
-        return ""
+        if not self.__modo_continuo:
+            if not self.iniciar_continuo(ao_frase=self.__fila_frases.put):
+                return ""
+        try:
+            return self.__fila_frases.get(timeout=1.0)
+        except queue.Empty:
+            return ""
 
-    def escutar_clique(self) -> str:
-        """Modo janela: grava uma frase (botão FALAR)."""
-        return self.escutar()
-
-
-# ═══════════════════════════════════════════════════════════════
-# Adapter para compatibilidade com código existente
-# ═══════════════════════════════════════════════════════════════
-
-class OuvidosAdapter:
-    """Adapter que expõe API antiga (Ouvidos) mas usa OuvidosV2 internamente."""
-
-    def __init__(self, modo_texto: bool = False):
-        self.__ouvidos_v2 = OuvidosV2(modo_texto=modo_texto)
-        self.__modo_texto = modo_texto
-
-    @property
-    def ligado(self) -> bool:
-        return self.__ouvidos_v2.ligado
-
-    @property
-    def nivel(self) -> float:
-        return self.__ouvidos_v2.nivel
-
-    @property
-    def continuo_ativo(self) -> bool:
-        return self.__ouvidos_v2.continuo_ativo
-
-    def alternar(self) -> bool:
-        return self.__ouvidos_v2.alternar()
-
-    def iniciar_continuo(self, ao_nivel=None, ao_frase=None, ao_wake=None, ao_barge_in=None) -> bool:
-        return self.__ouvidos_v2.iniciar_continuo(ao_nivel, ao_frase, ao_wake, ao_barge_in)
-
-    def set_barge_in_callback(self, callback=None):
-        return self.__ouvidos_v2.set_barge_in_callback(callback)
-
-    def parar_continuo(self) -> None:
-        self.__ouvidos_v2.parar_continuo()
-
-    def orion_comecou_falar(self) -> None:
-        self.__ouvidos_v2.orion_comecou_falar()
-
-    def orion_parou_falar(self) -> None:
-        self.__ouvidos_v2.orion_parou_falar()
-
-    def escutar(self) -> str:
-        return self.__ouvidos_v2.escutar()
-
-    def escutar_clique(self) -> str:
-        return self.__ouvidos_v2.escutar_clique()
-
-
-# Para compatibilidade: exporta Ouvidos como OuvidosAdapter
-Ouvidos = OuvidosAdapter
+    def encerrar(self) -> None:
+        """Solta o microfone (chamado quando o assistente desliga)."""
+        self.parar_continuo()
+        self.__ligado = False

@@ -2,7 +2,7 @@
 import threading
 import time
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from orion.skills import SkillBase, SkillManifest
 
@@ -63,8 +63,8 @@ class SkillTimer(SkillBase):
         prioridade=10,  # Alta prioridade para comandos de tempo
     )
 
-    def __init__(self, config: Dict = None, cerebro=None):
-        super().__init__(config, cerebro)
+    def __init__(self, config: Dict = None, cerebro=None, boca=None):
+        super().__init__(config, cerebro, boca)
         config = config or {}
         self._timers: Dict[int, TimerInfo] = {}
         self._proximo_id = 1
@@ -134,18 +134,16 @@ class SkillTimer(SkillBase):
         return None
 
     def _notificar_fim(self, timer: TimerInfo) -> None:
-        """Callback quando timer/alarme expira."""
+        """Callback quando timer/alarme expira: avisa na tela e na voz."""
         msg = f"⏰ {timer.tipo.upper()} finalizado: {timer.descricao}"
         print(f"\n{msg}")
-        if self._som_habilitado:
+        # Quem fala é a boca do Orion (voz natural configurada). Antes
+        # daqui saía um espeak-ng direto — a voz robótica do terminal.
+        if self._som_habilitado and self._boca is not None:
             try:
-                import subprocess
-                subprocess.run(["espeak-ng", "-v", "pt-br", "-s", "150", msg], check=False)
+                self._boca.falar(f"{timer.tipo.capitalize()} finalizado: {timer.descricao}")
             except Exception:
                 pass
-        # Se tiver boca, fala também
-        if self._cerebro and hasattr(self, '_boca_ref') and self._boca_ref:
-            self._boca_ref.falar(msg)
 
     def _monitorar_timer(self, timer: TimerInfo) -> None:
         """Thread que monitora um timer."""

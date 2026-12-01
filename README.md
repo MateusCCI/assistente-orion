@@ -35,7 +35,7 @@ cd 10-Projetos/10.15-Orion
 
 # pacotes do sistema (uma vez)
 sudo apt install -y python3.12-venv python3.12-dev build-essential \
-                    espeak-ng mpv portaudio19-dev python3-tk
+                    mpv portaudio19-dev python3-tk
 
 # ambiente (uma vez)
 python3 -m venv .venv
@@ -52,6 +52,18 @@ python main.py --terminal    # sem janela (texto puro)
 
 Flags: `--texto` (digita em vez de falar) · `--sem-voz` (só escrito) ·
 `--eco` (cérebro offline) · `--aberto` (sem frase-senha) · `--terminal`.
+
+Ajuste fino do áudio (sem editar código):
+`--vad simple|webrtc|silero` (detector de fala) ·
+`--stt auto|vosk|google|faster-whisper` (transcrição) ·
+`--wake porcupine` (só com `PORCUPINE_ACCESS_KEY` no `.env`).
+
+## Memória (o Orion lembra entre sessões)
+
+Cada fala vai pro diário (`conversas/AAAA-MM-DD.json`) e pro índice de
+embeddings (`conversas/faiss.index`). Ao responder, o Orion busca trechos
+de conversas antigas parecidos com a pergunta e entrega ao cérebro como
+contexto — é assim que ele lembra de fatos contados em dias anteriores.
 
 ## Cérebros (o Orion nunca fica mudo)
 
@@ -92,7 +104,7 @@ Ouvidos  Boca  CérebroEmCascata   Visao(ABC)──┤  Camera (thread única,
 (STT)   (ABC)  ├ AgnesCerebro     ├ OpenCV    │  servida pra todos)
          │     ├ GeminiCerebro    └ Cega      ▼
          │     └ EcoCerebro              BancoDePessoas (LBPH)
-         └─ espeak / google / silenciosa
+         └─ Edge TTS (natural) / Piper (offline) / silenciosa
 Roteador ──► Habilidades(ABC): hora · abrir · música · pesquisa · criar/rodar script
 Memoria ──► sessão + diário conversas/AAAA-MM-DD.json (data, hora, falante)
 ```
@@ -102,7 +114,7 @@ Memoria ──► sessão + diário conversas/AAAA-MM-DD.json (data, hora, falan
 | Conceito | Onde | Frase de defesa |
 |---|---|---|
 | **Abstração (ABC)** | `Cerebro`, `Habilidade`, `Boca`, `ReconhecedorDono`, `Visao`, `ObservadorDoOrion` | "Contratos dizem O QUE, nunca COMO." |
-| **Herança** | `GeminiCerebro`/`AgnesCerebro`/`EcoCerebro` ← `Cerebro`; `QueHorasSao`/`AbrirCoisa`/`TocarMusica`/`Pesquisar`/`CriarScript`/`RodarScript` ← `Habilidade`; `BocaEspeak`/`BocaGoogle`/`BocaSilenciosa` ← `Boca`; `ReconhecedorSenha`/`ReconhecedorAberto` ← `ReconhecedorDono` | "Cada filha herda o contrato e implementa do seu jeito." |
+| **Herança** | `GeminiCerebro`/`AgnesCerebro`/`EcoCerebro` ← `Cerebro`; `QueHorasSao`/`AbrirCoisa`/`TocarMusica`/`Pesquisar`/`CriarScript`/`RodarScript` ← `Habilidade`; `BocaEdge`/`BocaPiper`/`BocaSilenciosa` ← `Boca`; `ReconhecedorSenha`/`ReconhecedorAberto` ← `ReconhecedorDono` | "Cada filha herda o contrato e implementa do seu jeito." |
 | **Polimorfismo** | `Roteador` chama `habilidade.executar()` sem saber qual; `criar_boca()`/`criar_visao()`/`criar_cerebro()` devolvem qualquer implementação | "O comportamento vem do objeto, não de IFs." |
 | **Encapsulamento** | `Memoria.__historico`, `BancoDePessoas.__pessoas` (com Lock), `Ouvidos.__microfone`, `Registro.__momento` | "Ninguém mexe por dentro; leitura por propriedades." |
 | **Composição (TEM-UM)** | `Assistente` TEM ouvidos, boca, cérebro, visão, banco, roteador, memória | "O maestro não é um microfone; ele TEM um." |
@@ -133,7 +145,7 @@ login derrubado por cadeira vazia).
 - **Fila de eventos entre threads.** O Tkinter só é tocado pela própria
   thread da janela; o resto trabalha em paralelo e entrega por fila —
   a janela nunca congela.
-- **Cascata em tudo.** Cérebros (Agnes→Gemini→Eco), bocas (google→espeak→
+- **Cascata em tudo.** Cérebros (Agnes→Gemini→Eco), bocas (Edge→Piper→
   silenciosa), ouvidos (voz→digitação). A demo não cai.
 - **LBPH local.** Reconhecimento facial offline, sem download na
   apresentação — o cascade Haar viaja dentro do projeto

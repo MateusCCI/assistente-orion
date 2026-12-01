@@ -66,7 +66,19 @@ class GeminiCerebro(Cerebro):
     def responder(self, pergunta: str, historico: list[dict]) -> str:
         from google.genai import types
 
-        conteudo = [types.Content(role="user", parts=[types.Part(text=pergunta)])]
+        # O Gemini fala em "user"/"model": o histórico vira o começo da
+        # conversa. Sem isso, o Orion esquecia o que foi dito há 2 falas
+        # sempre que a Agnes caía e ele trocava de cérebro.
+        conteudo = [
+            types.Content(
+                role="model" if fala["quem"] == "orion" else "user",
+                parts=[types.Part(text=fala["texto"])],
+            )
+            for fala in historico[-8:]
+        ]
+        conteudo.append(
+            types.Content(role="user", parts=[types.Part(text=pergunta)])
+        )
         resposta = self.__cliente.models.generate_content(
             model=self.__modelo,
             contents=conteudo,

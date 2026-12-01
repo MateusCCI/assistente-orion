@@ -3,7 +3,6 @@
 
 Modelo: https://alphacephei.com/vosk/models
 """
-import os
 import sys
 import zipfile
 from pathlib import Path

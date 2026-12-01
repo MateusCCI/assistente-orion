@@ -28,8 +28,8 @@ class SkillClima(SkillBase):
         },
     )
 
-    def __init__(self, config: Dict = None, cerebro=None):
-        super().__init__(config, cerebro)
+    def __init__(self, config: Dict = None, cerebro=None, boca=None):
+        super().__init__(config, cerebro, boca)
         self.api_key = os.environ.get("OPENWEATHER_API_KEY")
         self.cidade_padrao = self.config.get("cidade_padrao", "São Paulo")
         self.unidades = self.config.get("unidades", "metric")

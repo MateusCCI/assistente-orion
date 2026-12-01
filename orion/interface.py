@@ -16,9 +16,8 @@ import tkinter as tk
 from tkinter import font as tkfont
 
 import cv2
-import numpy as np
 import psutil
-from PIL import Image, ImageTk, ImageFilter
+from PIL import Image, ImageTk
 
 from .assistente import Assistente, ObservadorDoOrion
 from .boca import criar_boca, listar_vozes_disponiveis
@@ -146,9 +145,12 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__foto_camera = None
         self.__nivel_mic = 0.0
         self.__nivel_mic_suave = 0.0
+        self.__mic_pico = 0.0
         self.__historico_niveis = [0.0] * 64
         self.__particulas = []
         self.__tempo_particula = 0
+        self.__verificando_presenca = False
+        self.__quem_na_frente = None
 
         # Janela raiz
         self.__raiz = tk.Tk()
@@ -212,8 +214,8 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__canvas_reator.grid(row=0, column=0, sticky="nsew")
 
         # Overlay de status no topo do reator
-        self.__overlay_status = tk.Frame(self.__painel_esq, bg="", height=60)
-        self.__overlay_status.place(x=0, y=0, relwidth=1, height=60)
+        self.__overlay_status = tk.Frame(self.__painel_esq, bg="", height=96)
+        self.__overlay_status.place(x=0, y=0, relwidth=1, height=96)
         self.__overlay_status.columnconfigure(0, weight=1)
         self.__overlay_status.columnconfigure(1, weight=0)
 
@@ -221,13 +223,26 @@ class InterfaceOrion(ObservadorDoOrion):
             self.__overlay_status, text="ORION", font=self.__font_display,
             fg=ACCENT_CYAN, bg=BG_DEEP
         )
-        self.__label_nome.grid(row=0, column=0, padx=24, pady=(16, 0), sticky="w")
+        self.__label_nome.grid(row=0, column=0, padx=24, pady=(14, 0), sticky="w")
 
         self.__label_estado = tk.Label(
             self.__overlay_status, text="STANDBY", font=self.__font_status,
             fg=TEXT_MUTED, bg=BG_DEEP
         )
-        self.__label_estado.grid(row=0, column=1, padx=24, pady=(16, 0), sticky="e")
+        self.__label_estado.grid(row=0, column=1, padx=24, pady=(20, 0), sticky="e")
+
+        # Relógio do HUD: dá a leitura de "sistema operando" na hora.
+        self.__label_relogio = tk.Label(
+            self.__overlay_status, text="--:--:--", font=self.__font_small,
+            fg=TEXT_SECOND, bg=BG_DEEP
+        )
+        self.__label_relogio.grid(row=1, column=0, padx=24, pady=(0, 8), sticky="w")
+
+        self.__label_data = tk.Label(
+            self.__overlay_status, text="", font=self.__font_status,
+            fg=TEXT_DIM, bg=BG_DEEP
+        )
+        self.__label_data.grid(row=1, column=1, padx=24, pady=(0, 8), sticky="e")
 
         # Indicador de microfone no rodapé do reator
         self.__overlay_mic = tk.Frame(self.__painel_esq, bg="", height=80)
@@ -274,9 +289,7 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__avatar_canvas = tk.Canvas(self.__avatar_frame, width=56, height=56,
                                           bg=BG_DEEP, highlightthickness=0)
         self.__avatar_canvas.pack(fill="both", expand=True)
-        self.__avatar_canvas.create_oval(4, 4, 52, 52, outline=ACCENT_CYAN, width=2)
-        self.__avatar_canvas.create_text(28, 28, text="M", font=("JetBrains Mono", 18, "bold"),
-                                          fill=ACCENT_CYAN)
+        self.__desenhar_avatar(NOME_DO_DONO, ACCENT_CYAN)
 
         self.__label_usuario = tk.Label(
             self.__barra_topo, text=NOME_DO_DONO, font=self.__font_title,
@@ -404,22 +417,34 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__escrever_sistema(f"ORION ONLINE — {NOME_DO_DONO}")
         self.__escrever_sistema("Sistemas operacionais. Microfone ativo. Aguardando comando.")
 
+    def __desenhar_avatar(self, nome: str | None, cor: str) -> None:
+        """Avatar circular com a inicial de quem está na frente."""
+        c = self.__avatar_canvas
+        c.delete("all")
+        inicial = (nome or "?")[:1].upper() or "?"
+        c.create_oval(4, 4, 52, 52, outline=cor, width=2)
+        c.create_text(28, 28, text=inicial,
+                      font=("JetBrains Mono", 18, "bold"), fill=cor)
+
     def __criar_barra_mini(self, pai: tk.Widget, rotulo: str, linha: int, cor: str) -> dict:
-        frame = tk.Frame(pai, bg="")
-        frame.grid(row=linha, column=0, columnspan=2, sticky="ew", padx=8, pady=2)
+        frame = tk.Frame(pai, bg=BG_CARD)
+        frame.grid(row=linha, column=0, columnspan=2, sticky="ew", padx=8, pady=3)
 
         tk.Label(frame, text=rotulo, font=self.__font_status,
-                 fg=TEXT_MUTED, bg=BG_CARD).pack(side="left", padx=(0, 8))
+                 fg=TEXT_MUTED, bg=BG_CARD, width=4, anchor="w").pack(side="left")
 
-        canvas = tk.Canvas(frame, width=80, height=6, bg=BG_DEEP,
+        largura = 104
+        canvas = tk.Canvas(frame, width=largura, height=8, bg=BG_DEEP,
                            highlightthickness=0, bd=0)
-        canvas.pack(side="left", padx=(0, 8))
+        canvas.pack(side="left", padx=(6, 8))
+        # Trilho fixo: sem ele a barra "flutua" e o olho não mede o quanto falta.
+        canvas.create_rectangle(0, 1, largura, 7, fill=BG_INPUT, outline="")
 
-        lbl = tk.Label(frame, text="0%", font=self.__font_status,
-                       fg=TEXT_SECOND, bg=BG_CARD, width=4)
+        lbl = tk.Label(frame, text="0%", font=self.__font_small,
+                       fg=TEXT_PRIMARY, bg=BG_CARD, width=5, anchor="e")
         lbl.pack(side="left")
 
-        return {"canvas": canvas, "label": lbl, "cor": cor}
+        return {"canvas": canvas, "label": lbl, "cor": cor, "largura": largura}
 
     def __criar_botao_controle(self, pai: tk.Widget, col: int, label: str,
                                 valor: str, cor: str, cmd) -> dict:
@@ -652,14 +677,35 @@ class InterfaceOrion(ObservadorDoOrion):
     # ══════════════════════════════════════════════════════════════
 
     def __atualizar_sistema(self) -> None:
-        cpu = psutil.cpu_percent()
+        cpu = psutil.cpu_percent(interval=None)
         mem = psutil.virtual_memory().percent
 
-        for barra, valor, cor in ((self.__cpu_bar, cpu, ACCENT_CYAN), (self.__mem_bar, mem, ACCENT_BLUE)):
+        for barra, valor, cor_base in (
+            (self.__cpu_bar, cpu, ACCENT_CYAN),
+            (self.__mem_bar, mem, ACCENT_BLUE),
+        ):
             canvas = barra["canvas"]
+            largura = barra["largura"]
+            # A cor muda com a faixa: normal → atenção → crítico. Assim
+            # o professor vê de longe se a máquina está sofrendo.
+            if valor >= 85:
+                cor = ACCENT_RED
+            elif valor >= 65:
+                cor = ACCENT_AMBER
+            else:
+                cor = cor_base
             canvas.delete("all")
-            canvas.create_rectangle(0, 0, 80 * valor / 100, 6, fill=cor, outline="")
-            barra["label"].config(text=f"{valor:.0f}%")
+            canvas.create_rectangle(0, 1, largura, 7, fill=BG_INPUT, outline="")
+            preenchido = max(2.0, largura * valor / 100)
+            canvas.create_rectangle(0, 1, preenchido, 7, fill=cor, outline="")
+            # Brilho na ponta: dá o aspecto de "energia" do HUD.
+            canvas.create_rectangle(max(0.0, preenchido - 2), 1, preenchido, 7,
+                                    fill=TEXT_PRIMARY, outline="")
+            barra["label"].config(text=f"{valor:.0f}%", fg=cor)
+
+        agora = time.localtime()
+        self.__label_relogio.config(text=time.strftime("%H:%M:%S", agora))
+        self.__label_data.config(text=time.strftime("%d/%m/%Y", agora))
 
         self.__raiz.after(1000, self.__atualizar_sistema)
 
@@ -696,11 +742,21 @@ class InterfaceOrion(ObservadorDoOrion):
         elif tipo == "presenca":
             quem = evento.get("quem")
             if quem is None:
+                self.__quem_na_frente = None
                 self.__label_presenca.config(text="Nenhuma face detectada", fg=TEXT_MUTED)
+                self.__desenhar_avatar(NOME_DO_DONO, TEXT_DIM)
             elif quem == "desconhecido":
+                self.__quem_na_frente = "desconhecido"
                 self.__label_presenca.config(text="Face desconhecida detectada", fg=ACCENT_AMBER)
+                self.__desenhar_avatar("?", ACCENT_AMBER)
             else:
-                self.__label_presenca.config(text=f"Face reconhecida: {quem}", fg=ACCENT_EMERALD)
+                self.__quem_na_frente = quem
+                e_dono = quem.strip().lower() == NOME_DO_DONO.strip().lower()
+                self.__label_presenca.config(
+                    text=f"Face reconhecida: {quem}" + ("" if e_dono else " (visitante)"),
+                    fg=ACCENT_EMERALD if e_dono else ACCENT_AMBER,
+                )
+                self.__desenhar_avatar(quem, ACCENT_EMERALD if e_dono else ACCENT_AMBER)
 
         elif tipo == "bloqueio":
             self.__escrever("BLOCKED", f"Comando negado para {evento.get('quem')}: {evento.get('texto')}", "bloqueio")

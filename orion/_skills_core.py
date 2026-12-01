@@ -13,8 +13,6 @@ controlar smart home, ler notícias, etc.
 import abc
 import importlib
 import inspect
-import json
-import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -46,9 +44,10 @@ class SkillBase(abc.ABC):
         descricao="Skill base",
     )
 
-    def __init__(self, config: Dict[str, Any] = None, cerebro=None):
+    def __init__(self, config: Dict[str, Any] = None, cerebro=None, boca=None):
         self.config = config or {}
         self._cerebro = cerebro  # Referência opcional ao cérebro para LLM
+        self._boca = boca        # Referência opcional à voz (alarme do timer)
 
     @abc.abstractmethod
     def execute(self, comando: str, contexto: Dict[str, Any]) -> str:
@@ -85,17 +84,13 @@ class SkillBase(abc.ABC):
                     return True
         return False
 
-    def get_ajuda(self) -> str:
-        """Retorna texto de ajuda para esta skill."""
-        cmds = ", ".join(self.MANIFEST.comandos) if self.MANIFEST.comandos else "nenhum"
-        return f"{self.MANIFEST.descricao}\nComandos: {cmds}"
-
 
 class SkillRegistry:
     """Registry global de skills - carrega, gerencia e despacha."""
 
-    def __init__(self, pasta_skills: Path = None, cerebro=None):
+    def __init__(self, pasta_skills: Path = None, cerebro=None, boca=None):
         self.__cerebro = cerebro
+        self.__boca = boca
         self.__skills: Dict[str, SkillBase] = {}
         self.__manifests: Dict[str, SkillManifest] = {}
         self.__pasta_skills = pasta_skills or Path(__file__).parent / "skills"
@@ -103,7 +98,7 @@ class SkillRegistry:
     def registrar(self, skill_class: Type[SkillBase], config: Dict = None) -> None:
         """Registra uma skill class manualmente."""
         manifest = skill_class.MANIFEST
-        instance = skill_class(config=config, cerebro=self.__cerebro)
+        instance = skill_class(config=config, cerebro=self.__cerebro, boca=self.__boca)
         self.__skills[manifest.nome] = instance
         self.__manifests[manifest.nome] = manifest
 
@@ -157,16 +152,6 @@ class SkillRegistry:
                     return skill.execute(comando, contexto)
                 except Exception as e:
                     return f"(erro na skill {skill.MANIFEST.nome}: {e})"
-        return None
-
-    def executar_por_nome(self, nome: str, comando: str, contexto: Dict = None) -> Optional[str]:
-        """Executa uma skill específica pelo nome."""
-        skill = self.obter(nome)
-        if skill:
-            try:
-                return skill.execute(comando, contexto or {})
-            except Exception as e:
-                return f"(erro na skill {nome}: {e})"
         return None
 
 
@@ -251,9 +236,9 @@ class SkillSistema(SkillBase):
 # Factory function
 # ═══════════════════════════════════════════════════════════════
 
-def criar_registry(cerebro=None, pasta_skills: Path = None) -> SkillRegistry:
+def criar_registry(cerebro=None, pasta_skills: Path = None, boca=None) -> SkillRegistry:
     """Cria registry com skills built-in + auto-descoberta."""
-    registry = SkillRegistry(pasta_skills=pasta_skills, cerebro=cerebro)
+    registry = SkillRegistry(pasta_skills=pasta_skills, cerebro=cerebro, boca=boca)
 
     # Skills built-in
     for skill_cls in [SkillHora, SkillSaudacao, SkillSistema]:

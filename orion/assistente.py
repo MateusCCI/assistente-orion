@@ -5,7 +5,6 @@ visão, banco, roteador, memória) — por isso os testes conseguem
 montar um Orion inteiro com peças falsas, sem áudio e sem câmera.
 """
 import threading
-import time
 from abc import ABC, abstractmethod
 
 from .banco_pessoas import BancoDePessoas
@@ -97,10 +96,6 @@ class Assistente:
         return self.__liberado
 
     @property
-    def aguardando_nome(self) -> bool:
-        return self.__aguardando_nome
-
-    @property
     def visao_ativa(self) -> bool:
         return self.__visao_ativa
 
@@ -184,10 +179,6 @@ class Assistente:
         """Interrompe a fala atual (botão STOP ou comando de voz)."""
         if hasattr(self.__boca, 'parar'):
             self.__boca.parar()
-
-    def escutar_clique(self) -> str:
-        """Modo janela: grava uma frase do microfone (botão FALAR)."""
-        return self.__ouvidos.escutar_clique()
 
     def frame_da_camera(self):
         """Frame atual pra janela desenhar (None se câmera desligada)."""
@@ -326,7 +317,9 @@ class Assistente:
     def __responder_com_autorizacao(self, frase: str) -> str:
         """Onde o professor enxerga o bloqueio: só o DONO comanda."""
         if self.__liberado:
-            return self.__roteador.responder(frase, self.__memoria.historico)
+            return self.__roteador.responder(
+                frase, self.__memoria.historico_com_lembrancas(frase)
+            )
         visitante_conhecido = (
             self.__quem is not None and not self.__banco.eh_dono(self.__quem)
         )
@@ -338,7 +331,9 @@ class Assistente:
                     f"pesquisas e scripts é direito exclusivo do {self.__dono}."
                 )
             contexto = f"(Você está conversando com {self.__quem}, um visitante.) "
-            return self.__cerebro.responder(contexto + frase, self.__memoria.historico)
+            return self.__cerebro.responder(
+                contexto + frase, self.__memoria.historico_com_lembrancas(frase)
+            )
         # Mensagens variadas pra não ficar repetitivo
         import random
         mensagens = [
@@ -400,6 +395,13 @@ class Assistente:
         if callable(encerrar_visao):
             try:
                 encerrar_visao()
+            except Exception:
+                pass
+        # Solta o microfone (fecha o stream do pyaudio).
+        encerrar_ouvidos = getattr(self.__ouvidos, "encerrar", None)
+        if callable(encerrar_ouvidos):
+            try:
+                encerrar_ouvidos()
             except Exception:
                 pass
         arquivo = self.__memoria.registrar_no_diario()

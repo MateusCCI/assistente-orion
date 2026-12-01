@@ -9,8 +9,6 @@
 6. Copie a Access Key do perfil
 7. Rode este script para configurar
 """
-import os
-import sys
 from pathlib import Path
 
 def main():

@@ -6,12 +6,10 @@ brigariam pela câmera (só um programa por vez consegue ler
 /dev/video0 — como duas pessoas puxando o mesmo cabo de rede).
 """
 import threading
-import time
 from abc import ABC, abstractmethod
 from pathlib import Path
 
 import cv2
-import numpy as np
 
 def _caminho_do_haar() -> str:
     """O OpenCV 5 do pip vem SEM a lupa (cascade). Guardamos a nossa."""
