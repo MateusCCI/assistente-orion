@@ -31,6 +31,7 @@ def _consultar_http(par: str) -> dict:
 
 class Cotacao(Habilidade):
     nome = "cotação"
+    publico = True
 
     def __init__(self, consultar=None):
         # consultar é a "porta da internet". Nos testes entra um falso.

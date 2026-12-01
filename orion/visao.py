@@ -151,11 +151,15 @@ class VisaoCega(Visao):
 
 def criar_visao(banco, indice: int = 0) -> Visao:
     """Fábrica: entrega a visão real se houver câmera; senão, a cega."""
-    try:
-        camera = Camera(indice)
-        if camera.ligada:
-            return VisaoOpenCV(camera, banco)
-        camera.parar()
-    except Exception:
-        pass
+    # Alguns notebooks expõem mais de um /dev/video. Tentamos os dois
+    # primeiros índices para não perder a webcam quando o 0 é só
+    # metadado ou está ocupado.
+    for tentativa in (indice, indice + 1):
+        try:
+            camera = Camera(tentativa)
+            if camera.ligada:
+                return VisaoOpenCV(camera, banco)
+            camera.parar()
+        except Exception:
+            pass
     return VisaoCega()

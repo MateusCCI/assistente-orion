@@ -509,9 +509,16 @@ class InterfaceOrion(ObservadorDoOrion):
         )
         self.__label_presenca.grid(row=1, column=1, sticky="ew", pady=(0, 12))
 
+        texto_camera, cor_camera = (
+            ("VISÃO COMPUTACIONAL · INDISPONÍVEL (OCUPADA OU AUSENTE)", TEXT_MUTED)
+            if not self.__tem_camera else
+            ("VISÃO COMPUTACIONAL · ATIVA" if self.__camera_ligada
+             else "VISÃO COMPUTACIONAL · DESLIGADA",
+             ACCENT_EMERALD if self.__camera_ligada else TEXT_MUTED)
+        )
         self.__camera_label = tk.Label(
-            painel, text="VISÃO COMPUTACIONAL · INDISPONÍVEL",
-            font=self.__fontes["etiqueta"], fg=TEXT_MUTED, bg=BG_PANEL, anchor="w",
+            painel, text=texto_camera,
+            font=self.__fontes["etiqueta"], fg=cor_camera, bg=BG_PANEL, anchor="w",
         )
         self.__camera_label.grid(row=4, column=0, sticky="ew",
                                  padx=16, pady=(0, 4))
@@ -560,7 +567,7 @@ class InterfaceOrion(ObservadorDoOrion):
         )
         if not self.__tem_camera:
             self.__camera_label.config(
-                text="VISÃO COMPUTACIONAL · INDISPONÍVEL NESTE DISPOSITIVO",
+                text="VISÃO COMPUTACIONAL · INDISPONÍVEL (OCUPADA OU AUSENTE)",
                 fg=ACCENT_AMBER,
             )
             self.__btn_cam["btn"].config(state=tk.DISABLED)
@@ -734,6 +741,8 @@ class InterfaceOrion(ObservadorDoOrion):
             "ouvindo": ("OUVINDO", ACCENT_AMBER),
             "transcrevendo": ("TRANSCREVENDO", ACCENT_VIOLET),
             "reconhecido": ("FRASE PRONTA", ACCENT_EMERALD),
+            "sem_reconhecimento": ("NÃO RECONHECI", ACCENT_AMBER),
+            "erro_transcricao": ("FALHA NA TRANSCRIÇÃO", ACCENT_RED),
             "parado": ("MICROFONE PARADO", TEXT_MUTED),
             "interrompido": ("INTERROMPIDO", ACCENT_RED),
             "pensando": ("PROCESSANDO", ACCENT_VIOLET),
@@ -742,6 +751,15 @@ class InterfaceOrion(ObservadorDoOrion):
         }
         texto, cor = rotulos.get(estado or "", ((estado or "").upper(), TEXT_SECOND))
         self.__label_diag_estado.config(text=texto, fg=cor)
+        if estado == "sem_reconhecimento":
+            self.__label_diag_frase.config(
+                text="Nenhuma palavra reconhecida neste trecho.", fg=ACCENT_AMBER
+            )
+        elif estado == "erro_transcricao":
+            self.__label_diag_frase.config(
+                text="Falha ao transcrever. Veja o terminal e teste --stt google.",
+                fg=ACCENT_RED,
+            )
 
     def __aplicar_frase_voz(self, texto: str, parcial: bool = False) -> None:
         if not texto:

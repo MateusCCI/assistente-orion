@@ -37,6 +37,10 @@ class SkillManifest:
 class SkillBase(abc.ABC):
     """Classe base para todas as skills."""
 
+    # Ações públicas para qualquer pessoa identificada. Confidenciais
+    # continuam restritas ao dono.
+    publico: bool = False
+
     # Sobrescrever em subclasses
     MANIFEST = SkillManifest(
         nome="base",
@@ -162,6 +166,7 @@ class SkillRegistry:
 class SkillHora(SkillBase):
     """Skill: informa data/hora atual."""
 
+    publico = True
     MANIFEST = SkillManifest(
         nome="hora",
         versao="1.0.0",
@@ -211,6 +216,7 @@ class SkillSaudacao(SkillBase):
 class SkillSistema(SkillBase):
     """Skill: informações do sistema (CPU, RAM, disco)."""
 
+    publico = True
     MANIFEST = SkillManifest(
         nome="sistema",
         versao="1.0.0",

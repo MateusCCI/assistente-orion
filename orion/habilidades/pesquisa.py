@@ -45,6 +45,9 @@ class BuscadorWeb:
 
 class Pesquisar(Habilidade):
     nome = "pesquisa"
+    # O dono pediu: outro usuário identificado pode pesquisar, mas não
+    # executa ações confidenciais no computador.
+    publico = True
 
     def __init__(self, buscador, cerebro):
         self.__buscador = buscador

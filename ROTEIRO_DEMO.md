@@ -41,11 +41,12 @@ python main.py
 
 | # | Você faz | O que o professor vê | Requisito atendido |
 |---|----------|----------------------|--------------------|
-| 1 | Aparece na frente da câmera | "Olá, Mateus. Diga a frase de destravar pra comandar." | Reconhece o dono **pelo nome** |
-| 1b | Diga a frase configurada em `.env` | "Às ordens, Mateus. Sistema liberado." | Autenticação do dono |
+| 1 | Apareça na frente da câmera | "Rosto reconhecido, Mateus. Acesso liberado." | Reconhece o dono pelo nome e libera |
+| 1b | (se não estiver na câmera) diga a frase do `.env` | "Às ordens, Mateus. Sistema liberado." | Autenticação por senha |
 | 2 | Diz a frase de destravar | "Às ordens, Mateus. Sistema liberado." | Autenticação |
 | 3 | **Chama alguém da sala** pra frente da câmera | "Olá, Fulano. Podemos conversar, mas comandos aqui são direito só do Mateus." | Desconhecido: pergunta o nome |
-| 4 | Pede ao visitante: "abre a calculadora" | "Comando negado, Fulano." + vermelho na tela | **Só o dono comanda** |
+| 4 | Pede ao visitante: "abre a calculadora" | "Comando negado, Fulano." + vermelho na tela | Ações confidenciais são do dono |
+| 4b | Pede ao visitante: "que horas são" | Responde o horário | Visitante identificado pode ações públicas |
 | 5 | "Orion, que horas são" | "Hoje é segunda-feira, 30 de novembro de 2026..." | Fala + resposta |
 | 6 | "Orion, abre a calculadora" | Abre o programa | Executar programas |
 | 7 | "Orion, pesquisa o que é polimorfismo" | Responde com busca na web + LLM | Pesquisar na internet |
@@ -55,6 +56,7 @@ python main.py
 | 9 | "Orion, toca uma música calma" | Abre o YouTube | Extras |
 | 10 | Abre o painel e aponta os medidores | CPU e memória ao vivo, reator animado | Interface estilo JARVIS |
 | 11 | Clica em MICROFONE/CÂMERA | Estado muda na tela; câmera desliga a captura real | Botões de microfone/câmera |
+| 12 | Fala algo e olha o DIAGNÓSTICO DE VOZ | `OUVINDO → TRANSCREVENDO → FRASE RECONHECIDA → RESPONDENDO` | Voz + janela de texto |
 
 **Truque de efeito:** no item 5, interrompa o Orion enquanto ele fala (barge-in).
 Ele para na hora e escuta você — parece filme.

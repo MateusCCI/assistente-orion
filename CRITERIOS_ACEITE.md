@@ -20,6 +20,10 @@ o que depende de hardware/ humano está marcado como **manual**.
 | Requisito | Onde está implementado | Prova |
 |---|---|---|
 | Escutar e responder por voz | `orion/ouvidos_v2.py` (VAD → STT), `orion/boca.py` (TTS), `Assistente.__falar()` | Manual: falar e ouvir resposta |
+| Dono libera pelo rosto sem senha | `Assistente.verificar_presenca()` + `BancoDePessoas.eh_dono()` | ✅ `testa_dono_reconhecido_pelo_rosto_libera_sem_senha` |
+| Frase-senha persiste sem câmera | `Assistente.processar()` | ✅ `testa_rosto_libera_e_senha_persiste_fora_da_camera` |
+| Visitante identificado usa ações públicas | `publico=True` + `Roteador.eh_publico()` | ✅ `testa_visitante_conversa_mas_comando_confidencial_e_negado` |
+| Visitante não libera modo dono com a senha | `Assistente.processar()` | ✅ `testa_visitante_nao_libera_com_frase_do_dono` |
 | Janela para digitar e ver respostas | `orion/interface.py`: campo de texto, botão `ENVIAR`, painel `CANAL DE COMUNICAÇÃO` | ✅ `smoke_janela.py` abre a interface |
 | Interface nunca congela | `Assistente` processa em thread; `InterfaceOrion` consome eventos por fila | ✅ suíte completa + `smoke_janela.py` |
 | Diagnóstico de voz | Painel `DIAGNÓSTICO DE VOZ`: mostra estado da transcrição e frase reconhecida antes da resposta | ✅ `smoke_janela.py` + `TesteDiagnosticoDeVoz` |
@@ -64,4 +68,4 @@ Manual para apresentação: dono diz a frase do `.env` → comando passa. Visita
 | Botão ativar/desativar câmera | `CÂMERA` + `Assistente.alternar_camera()` | ✅ `testa_botao_camera_solta_hardware_e_religa` |
 | Símbolo animado estilo JARVIS | `ReatorJarvis` no painel esquerdo | ✅ `smoke_janela.py` verifica itens desenhados |
 
-Estado da validação automática: **51 testes unitários** + teste de janela.
+Estado da validação automática: **53 testes unitários** + teste de janela.

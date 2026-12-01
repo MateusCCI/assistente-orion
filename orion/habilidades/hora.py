@@ -15,6 +15,7 @@ MESES = (
 
 class QueHorasSao(Habilidade):
     nome = "relógio"
+    publico = True
 
     def sabe_executar(self, frase: str) -> bool:
         f = frase.lower()

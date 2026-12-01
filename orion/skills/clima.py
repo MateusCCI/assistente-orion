@@ -91,6 +91,7 @@ class ClienteOpenMeteo:
 class SkillClima(SkillBase):
     """Skill: consulta clima atual por cidade, sem chave de API."""
 
+    publico = True
     MANIFEST = SkillManifest(
         nome="clima",
         versao="1.1.0",

@@ -11,6 +11,9 @@ class Habilidade(ABC):
     """Contrato: toda habilidade sabe se é dela — e sabe agir."""
 
     nome: str = "habilidade"
+    # Ações que um visitante identificado pode usar sem ser o dono.
+    # Confidencial (abrir programa, criar script, tocar música) fica False.
+    publico: bool = False
 
     @abstractmethod
     def sabe_executar(self, frase: str) -> bool:

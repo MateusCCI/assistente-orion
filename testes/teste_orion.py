@@ -16,6 +16,7 @@ from orion.cerebro import Cerebro, CerebroEmCascata, EcoCerebro
 from orion.habilidades.abrir import AbrirCoisa
 from orion.habilidades.hora import QueHorasSao
 from orion.habilidades.musica import TocarMusica
+from orion.habilidades.pesquisa import Pesquisar
 from orion.habilidades.scripts import CriarScript, RodarScript
 from orion.memoria import Memoria
 from orion.reconhecedor import ReconhecedorSenha
@@ -137,7 +138,7 @@ def montar(pasta: Path, visao, cerebro=None, com_dono=False, ouvidos=None):
     ouvidos = ouvidos or OuvidosFake([])
     boca = BocaFake()
     cerebro = cerebro or EcoCerebro()
-    habilidades = [QueHorasSao(), AbrirCoisa(), TocarMusica()]
+    habilidades = [QueHorasSao(), Pesquisar(BuscadorFake(), cerebro), AbrirCoisa(), TocarMusica()]
     roteador = Roteador(habilidades, cerebro)
     memoria = Memoria(pasta / "conversas", inicializar_embeddings=False)
     orion = Assistente(
@@ -569,31 +570,22 @@ class TesteRoteador(unittest.TestCase):
         self.assertTrue(roteador.eh_ordem("que horas são"))
         self.assertFalse(roteador.eh_ordem("fale sobre a vida"))
 
+    def testa_eh_publico_separa_hora_de_comando_confidencial(self):
+        roteador = Roteador([QueHorasSao(), AbrirCoisa()], EcoCerebro())
+        self.assertTrue(roteador.eh_publico("que horas são"))
+        self.assertFalse(roteador.eh_publico("abre a calculadora"))
+
 
 class TesteAssistenteFacial(unittest.TestCase):
-    def testa_dono_reconhecido_pela_camera_e_chamado_pelo_nome(self):
-        """Câmera reconhece o dono e chama pelo nome, mas NÃO destrava automaticamente.
-        O dono precisa dizer a frase de destravar para comandar."""
+    def testa_dono_reconhecido_pelo_rosto_libera_sem_senha(self):
+        """Câmera reconhece o dono e pode comandar sem frase-senha."""
         with tempfile.TemporaryDirectory() as pasta:
             orion, boca, _, _ = montar(
                 Path(pasta), VisaoFake([DONO]), com_dono=True
             )
             orion.verificar_presenca()
-            # Câmera cumprimenta mas pede senha
-            self.assertIn(f"Olá, {DONO}", boca.falas[-1])
-            self.assertIn("frase de destravar", boca.falas[-1])
-            # Comando sem senha é negado
-            orion.processar("que horas são")
-            # Mensagem variada - aceita qualquer uma das opções
-            mensagens_validas = [
-                "Quem fala?", "Não te reconheço", "Identifique-se",
-                "Acesso restrito", "Desconhecido"
-            ]
-            self.assertTrue(any(msg in boca.falas[-1] for msg in mensagens_validas),
-                           f"Mensagem inesperada: {boca.falas[-1]}")
-            # Com senha, libera
-            orion.processar("orion destravar")
-            self.assertIn(f"Às ordens, {DONO}", boca.falas[-1])
+            self.assertIn("Rosto reconhecido", boca.falas[-1])
+            self.assertTrue(orion.liberado)
             orion.processar("que horas são")
             self.assertIn("Hoje é", boca.falas[-1])
 
@@ -637,7 +629,7 @@ class TesteAssistenteFacial(unittest.TestCase):
             orion.processar("abre a calculadora")
             self.assertIn("negado", boca.falas[-1])
 
-    def testa_visitante_conversa_mas_comando_e_negado(self):
+    def testa_visitante_conversa_mas_comando_confidencial_e_negado(self):
         with tempfile.TemporaryDirectory() as pasta:
             orion, boca, banco, observador = montar(
                 Path(pasta),
@@ -650,8 +642,29 @@ class TesteAssistenteFacial(unittest.TestCase):
             self.assertIn("negado", boca.falas[-1])
             bloqueios = [e for e in observador.eventos if e["tipo"] == "bloqueio"]
             self.assertEqual(len(bloqueios), 1)
+            # Comando público permitido para visitante identificado.
+            orion.processar("pesquisa orion constelação")
+            self.assertIn("conversa liberada", boca.falas[-1])
+            bloqueios = [e for e in observador.eventos if e["tipo"] == "bloqueio"]
+            self.assertEqual(len(bloqueios), 1)
             orion.processar("como vai você")
             self.assertIn("conversa liberada", boca.falas[-1])
+
+    def testa_visitante_nao_libera_com_frase_do_dono(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            orion, boca, banco, _ = montar(
+                Path(pasta),
+                VisaoFake(["desconhecido", "João", "João"]),
+            )
+            orion.verificar_presenca()
+            orion.processar("joão")
+            self.assertFalse(orion.liberado)
+            orion.processar("orion destravar")
+            self.assertIn("frase", boca.falas[-1].lower())
+            self.assertFalse(orion.liberado)
+            # Mesmo sem liberar ação confidencial, informação pública continua.
+            orion.processar("que horas são")
+            self.assertIn("Hoje é", boca.falas[-1])
 
     def testa_anonimo_sem_senha_e_convidado_a_identificar(self):
         with tempfile.TemporaryDirectory() as pasta:
@@ -720,32 +733,29 @@ class TesteAssistenteFacial(unittest.TestCase):
             orion.processar("que horas são")
             self.assertIn("Hoje é", boca.falas[-1])
 
-    def testa_dono_que_sai_da_frente_nao_perde_comandos(self):
-        """Com novo comportamento: senha trava/destrava, câmera NÃO afeta login.
-        Dono diz senha -> liberado=True. Sai da frente -> continua liberado.
-        Só 'travar' ou despedida travar."""
+    def testa_rosto_libera_e_senha_persiste_fora_da_camera(self):
+        """Rosto do dono libera a sessão; quando ele sai, o login facial cai.
+        A frase-senha é o plano B e continua ativa mesmo com cadeira vazia."""
         with tempfile.TemporaryDirectory() as pasta:
             orion, boca, _, _ = montar(
                 Path(pasta), VisaoFake([DONO, "ninguem", "ninguem"]), com_dono=True
             )
-            # Câmera vê dono
+            # Câmera vê o dono: acesso liberado automaticamente.
             orion.verificar_presenca()
-            self.assertIn(f"Olá, {DONO}", boca.falas[-1])
-            self.assertFalse(orion.liberado)  # ainda não liberado
-            
-            # Dono diz senha
+            self.assertTrue(orion.liberado)
+
+            # Dono sai: a sessão liberada pelo rosto cai.
+            orion.verificar_presenca()
+            self.assertFalse(orion.liberado)
+
+            # Sem câmera, a frase-senha continua funcionando (plano B).
             orion.processar("orion destravar")
             self.assertIn(f"Às ordens, {DONO}", boca.falas[-1])
-            self.assertTrue(orion.liberado)
-            
-            # Dono sai da frente (câmera vê ninguém)
             orion.verificar_presenca()
-            orion.verificar_presenca()
-            # Login NÃO cai por câmera vazia
             self.assertTrue(orion.liberado)
             orion.processar("que horas são")
             self.assertIn("Hoje é", boca.falas[-1])
-            
+
             # Comando explícito de travar
             orion.processar("travar")
             self.assertFalse(orion.liberado)

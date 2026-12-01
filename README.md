@@ -138,6 +138,20 @@ Memoria ──► sessão + diário conversas/AAAA-MM-DD.json (data, hora, falan
 | **Factory Method** | `criar_boca`, `criar_visao`, `criar_cerebro` | "A fábrica combina intenção com realidade." |
 | **Aberto/Fechado** | habilidade nova = classe nova, zero mudanças no núcleo | "Pra ensinar algo novo, não abro o maestro." |
 
+## Como o Orion decide quem pode fazer o quê
+
+- **Dono reconhecido pelo rosto:** libera comandos sem frase-senha.
+- **Dono sem câmera:** usa a frase-senha do `.env`; essa sessão continua
+  ativa mesmo se a câmera não estiver vendo ninguém.
+- **Visitante identificado:** pode conversar e usar ações públicas
+  (hora, pesquisa, clima, cotação).
+- **Desconhecido:** só conversa depois de se identificar.
+- **Ações confidenciais** (abrir programas, criar/rodar scripts, tocar
+  música) continuam exclusivas do dono.
+
+Na janela, o painel `DIAGNÓSTICO DE VOZ` mostra `OUVINDO`, `TRANSCREVENDO`,
+`FRASE RECONHECIDA`, `NÃO RECONHECI`, `FALHA NA TRANSCRIÇÃO` e `RESPONDENDO`.
+
 ## Estudo e apresentação
 
 - `EXPLICACAO_POO.md` — roteiro de arguição conceitual.
@@ -148,7 +162,7 @@ Memoria ──► sessão + diário conversas/AAAA-MM-DD.json (data, hora, falan
 ## Testes
 
 ```bash
-.venv/bin/python -m unittest discover -s testes -t .   # 51 testes
+.venv/bin/python -m unittest discover -s testes -t .   # 53 testes
 .venv/bin/python testes/smoke_janela.py                # abre e fecha a janela
 ```
 Os testes rodam sem internet, sem microfone e sem câmera — tudo com

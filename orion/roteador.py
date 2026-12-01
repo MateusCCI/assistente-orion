@@ -52,6 +52,14 @@ class Roteador:
         ordem = tirar_o_chamado(frase)
         return any(h.sabe_executar(ordem) for h in self.__habilidades)
 
+    def eh_publico(self, frase: str) -> bool:
+        """A frase é um comando público (hora, pesquisa, clima...)?"""
+        ordem = tirar_o_chamado(frase)
+        return any(
+            getattr(h, "publico", False) and h.sabe_executar(ordem)
+            for h in self.__habilidades
+        )
+
 
 class RoteadorHibrido:
     """Roteador que combina skills novas (plugin) + habilidades clássicas."""
@@ -95,3 +103,21 @@ class RoteadorHibrido:
 
         # Habilidades clássicas
         return any(h.sabe_executar(ordem) for h in self.__habilidades_classicas)
+
+    def eh_publico(self, frase: str) -> bool:
+        """Comando permitido para visitante identificado?"""
+        ordem = tirar_o_chamado(frase)
+
+        for skill in self.__skill_registry.listar():
+            skill_obj = self.__skill_registry.obter(skill.nome)
+            if (
+                skill_obj
+                and getattr(skill_obj, "publico", False)
+                and skill_obj.sabe_executar(ordem)
+            ):
+                return True
+
+        return any(
+            getattr(h, "publico", False) and h.sabe_executar(ordem)
+            for h in self.__habilidades_classicas
+        )

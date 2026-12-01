@@ -279,11 +279,22 @@ class Assistente:
         if identidade in ("ninguem", "sem_visao"):
             self.__vista = None
             self.__aguardando_nome = False
-            # Sem login ativo, a pessoa some da autorização (mas a sessão
-            # do dono liberada por senha NÃO é derrubada por cadeira vazia).
+            # Visitante sai: a identificação some. Dono liberado por SENHA
+            # continua (modo SO: a sessão travada por senha não cai com
+            # cadeira vazia); dono liberado pelo ROSTO sai do login.
             if not self.__liberado:
                 self.__quem = None
+            elif not self.__login_por_senha:
+                self.__liberado = False
+                self.__quem = None
             self.__emitir("presenca", quem=None)
+            return
+        if identidade == self.__quem and not self.__liberado:
+            # Mesma pessoa ainda na frente: se for o dono, o rosto LIBERA.
+            if self.__banco.eh_dono(identidade):
+                self.__liberado = True
+                self.__login_por_senha = False
+                self.__falar(f"Rosto reconhecido, {identidade}. Acesso liberado.")
             return
         if identidade == self.__quem:
             return
@@ -291,25 +302,28 @@ class Assistente:
         self.__aguardando_nome = False
         pessoa_anterior = self.__quem
         self.__quem = identidade
-        # Troca de pessoa na frente da câmera: um visitante NÃO herda
-        # uma sessão liberada pelo dono.
+
+        if self.__banco.eh_dono(identidade):
+            ja_estava_liberado = self.__liberado
+            self.__liberado = True
+            self.__login_por_senha = False
+            self.__emitir("presenca", quem=identidade)
+            if not ja_estava_liberado:
+                self.__falar(f"Rosto reconhecido, {identidade}. Acesso liberado.")
+            return
+
+        # Visitante conhecido: conversa liberada, ações confidenciais não.
         if (
             self.__liberado
-            and not self.__banco.eh_dono(identidade)
             and (pessoa_anterior is None or self.__banco.eh_dono(pessoa_anterior))
         ):
             self.__liberado = False
-            self.__login_por_senha = False
+        self.__login_por_senha = False
         self.__emitir("presenca", quem=identidade)
-        if self.__banco.eh_dono(identidade):
-            # Dono na frente: só avisa (não destrava automaticamente)
-            if not self.__liberado:
-                self.__falar(f"Olá, {identidade}. Diga a frase de destravar pra comandar.")
-        else:
-            self.__falar(
-                f"Olá, {identidade}. Podemos conversar, "
-                f"mas comandos aqui são direito só do {self.__dono}."
-            )
+        self.__falar(
+            f"Olá, {identidade}. Posso conversar e te dar informações públicas, "
+            f"mas ações do computador são direito só do {self.__dono}."
+        )
 
     # ---------------- o coração: processar uma frase ----------------
 
@@ -349,6 +363,22 @@ class Assistente:
         # Frase de destravar SEMPRE tem prioridade (exceto modo aberto)
         from .reconhecedor import ReconhecedorAberto
         if not isinstance(self.__reconhecedor, ReconhecedorAberto) and self.__reconhecedor.eh_o_dono(frase):
+            # Frase-senha vale quando NÃO há visitante/conhecido na câmera.
+            # Quem está sendo visto como outra pessoa não pode liberar o
+            # modo dono sabendo a frase.
+            visitante_na_frente = (
+                self.__vista == "desconhecido"
+                or (self.__quem is not None and not self.__banco.eh_dono(self.__quem))
+            )
+            if visitante_na_frente:
+                self.__emitir("bloqueio", quem=self.__quem or "desconhecido", texto=frase)
+                self.__falar(
+                    f"Essa frase vale só pro {self.__dono}, "
+                    f"{(self.__quem or 'visitante')}."
+                )
+                self.__emitir("estado", valor="dormindo")
+                return
+
             self.__liberado = True
             self.__login_por_senha = True
             self.__aguardando_nome = False
@@ -385,25 +415,41 @@ class Assistente:
         self.__emitir("estado", valor="dormindo")
 
     def __responder_com_autorizacao(self, frase: str) -> str:
-        """Onde o professor enxerga o bloqueio: só o DONO comanda."""
+        """Autorização em duas camadas:
+        - dono (rosto ou senha) faz tudo;
+        - visitante identificado só faz ações públicas;
+        - desconhecido precisa se identificar.
+        """
         if self.__liberado:
             return self.__roteador.responder(
                 frase, self.__memoria.historico_com_lembrancas(frase)
             )
+
         visitante_conhecido = (
             self.__quem is not None and not self.__banco.eh_dono(self.__quem)
         )
+        eh_publico = False
+        verificador = getattr(self.__roteador, "eh_publico", None)
+        if callable(verificador):
+            eh_publico = verificador(frase)
+
+        if visitante_conhecido and eh_publico:
+            return self.__roteador.responder(
+                frase, self.__memoria.historico_com_lembrancas(frase)
+            )
+
         if visitante_conhecido:
             if self.__roteador.eh_ordem(frase):
                 self.__emitir("bloqueio", quem=self.__quem, texto=frase)
                 return (
-                    f"Comando negado, {self.__quem}. Executar programas, "
-                    f"pesquisas e scripts é direito exclusivo do {self.__dono}."
+                    f"Comando negado, {self.__quem}. Posso te dar hora, pesquisa, "
+                    f"clima ou cotação; ações do computador são só do {self.__dono}."
                 )
             contexto = f"(Você está conversando com {self.__quem}, um visitante.) "
             return self.__cerebro.responder(
                 contexto + frase, self.__memoria.historico_com_lembrancas(frase)
             )
+
         # Mensagens variadas pra não ficar repetitivo
         import random
         mensagens = [

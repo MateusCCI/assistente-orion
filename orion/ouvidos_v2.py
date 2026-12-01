@@ -341,7 +341,9 @@ class OuvidosV2:
 
     def __transcrever_frase(self, audio_data: bytes) -> None:
         """Transcreve áudio completo da frase."""
+        self.__notificar_estado("transcrevendo")
         if not self.__stt_backend or not self.__stt_backend.is_available():
+            self.__notificar_estado("sem_reconhecimento")
             return
 
         # Salva em arquivo temporário WAV
@@ -352,15 +354,23 @@ class OuvidosV2:
         try:
             with self.__stt_lock:
                 texto = self.__stt_backend.transcribe(temp_path)
-            if texto and self.__ao_frase:
-                texto = texto.strip()
-                if texto:
-                    self.__ao_frase(texto)
+        except Exception:
+            self.__notificar_estado("erro_transcricao")
+            return
         finally:
             try:
                 Path(temp_path).unlink()
             except Exception:
                 pass
+
+        texto = (texto or "").strip()
+        if not texto:
+            self.__notificar_estado("sem_reconhecimento")
+            return
+
+        self.__notificar_estado("reconhecido")
+        if self.__ao_frase:
+            self.__ao_frase(texto)
 
     @staticmethod
     def __calcular_rms(data: bytes) -> float:
