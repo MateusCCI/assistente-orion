@@ -20,6 +20,8 @@ o que depende de hardware/ humano está marcado como **manual**.
 | Requisito | Onde está implementado | Prova |
 |---|---|---|
 | Escutar e responder por voz | `orion/ouvidos_v2.py` (VAD → STT), `orion/boca.py` (TTS), `Assistente.__falar()` | Manual: falar e ouvir resposta |
+| Voz não lê textão | `Assistente.__falar()` + `__resumir_para_fala()` | ✅ fala com no máximo 2 frases; tela mostra completa |
+| Teste isolado de voz | `main.py --testar-voz` | ✅ `smoke_janela.py` + manual com micro |
 | Dono libera pelo rosto sem senha | `Assistente.verificar_presenca()` + `BancoDePessoas.eh_dono()` | ✅ `testa_dono_reconhecido_pelo_rosto_libera_sem_senha` |
 | Frase-senha persiste sem câmera | `Assistente.processar()` | ✅ `testa_rosto_libera_e_senha_persiste_fora_da_camera` |
 | Visitante identificado usa ações públicas | `publico=True` + `Roteador.eh_publico()` | ✅ `testa_visitante_conversa_mas_comando_confidencial_e_negado` |

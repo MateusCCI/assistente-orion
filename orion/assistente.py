@@ -19,6 +19,10 @@ from .visao import Visao, VisaoCega, criar_visao
 
 TEMPO_SEM_ROSTO_PARA_TRAVAR = 120.0
 
+# A voz fala o essencial; a tela mostra a resposta completa.
+FRASES_PARA_FALAR = 2
+CARACTERES_PARA_FALAR = 260
+
 DESPEDIDAS = {
     "tchau", "tchau orion", "até logo", "ate logo", "até mais", "ate mais",
     "encerra", "encerrar", "encerra orion", "desliga", "desligar",
@@ -259,12 +263,39 @@ class Assistente:
         if hasattr(self.__ouvidos, 'orion_comecou_falar'):
             self.__ouvidos.orion_comecou_falar()
 
+        # A tela mostra a resposta completa; a voz fala só o essencial,
+        # para não ficar lendo texto longo por muito tempo.
         self.__emitir("fala", texto=texto)
-        self.__boca.falar(texto)
+        self.__boca.falar(self.__resumir_para_fala(texto))
 
         # Notifica pipeline: Orion parou de falar (desativa barge-in)
         if hasattr(self.__ouvidos, 'orion_parou_falar'):
             self.__ouvidos.orion_parou_falar()
+
+    @staticmethod
+    def __resumir_para_fala(texto: str) -> str:
+        """Fala no máximo 2 frases curtas; a tela continua completa."""
+        if not texto:
+            return texto
+        partes = []
+        atual = []
+        for caractere in texto:
+            atual.append(caractere)
+            if caractere in ".!?\n":
+                frase = "".join(atual).strip()
+                if frase:
+                    partes.append(frase)
+                atual = []
+                if len(partes) == FRASES_PARA_FALAR:
+                    break
+        if atual:
+            resto = "".join(atual).strip()
+            if resto and len(partes) < FRASES_PARA_FALAR:
+                partes.append(resto)
+        fala = " ".join(partes).strip()
+        if len(fala) > CARACTERES_PARA_FALAR:
+            fala = fala[:CARACTERES_PARA_FALAR].rsplit(" ", 1)[0] + "..."
+        return fala or texto
 
     # ---------------- presença (a janela chama no ticker) ----------------
 

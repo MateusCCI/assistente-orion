@@ -391,8 +391,9 @@ class InterfaceOrion(ObservadorDoOrion):
 
         orion.adicionar_observador(self)
 
-        # Timers: 30 fps para animação (leve), 1s para CPU/memória.
-        self.__raiz.after(33, self.__loop_animacao)
+        # Timers: 25 fps para animação e 6 fps para a prévia da câmera.
+        # Menos trabalho por quadro deixa a interface mais leve.
+        self.__raiz.after(40, self.__loop_animacao)
         self.__raiz.after(250, self.__atualizar_sistema)
         self.__raiz.after(1000, self.__verificar_presenca)
         self.__raiz.after(50, self.__consumir_fila)
@@ -556,14 +557,14 @@ class InterfaceOrion(ObservadorDoOrion):
             controles.columnconfigure(coluna, weight=peso)
 
         self.__btn_mic = self.__criar_botao_controle(
-            controles, 0, "MICROFONE", "DESLIGAR", ACCENT_EMERALD,
-            self.__alternar_microfone, padrao="DESLIGAR",
+            controles, 0, "MICROFONE", "ATIVO", ACCENT_EMERALD,
+            self.__alternar_microfone, padrao="ATIVO",
         )
         self.__btn_cam = self.__criar_botao_controle(
             controles, 1, "CÂMERA",
-            "DESLIGAR" if self.__camera_ligada else "LIGAR",
+            "ATIVA" if self.__camera_ligada else "DESLIGADA",
             ACCENT_CYAN if self.__camera_ligada else ACCENT_RED,
-            self.__alternar_camera, padrao="DESLIGAR",
+            self.__alternar_camera, padrao="ATIVA",
         )
         if not self.__tem_camera:
             self.__camera_label.config(
@@ -831,11 +832,11 @@ class InterfaceOrion(ObservadorDoOrion):
                 text="MICROFONE DESATIVADO", fg=ACCENT_RED)
 
         self.__quadro_camera += 1
-        if self.__quadro_camera % 3 == 0:
+        if self.__quadro_camera % 6 == 0:
             self.__desenhar_camera()
 
         self.__desenhar_mic_barra()
-        self.__raiz.after(33, self.__loop_animacao)
+        self.__raiz.after(40, self.__loop_animacao)
 
     def __desenhar_mic_barra(self) -> None:
         largura = max(1, self.__mic_visual.winfo_width())
@@ -968,7 +969,7 @@ class InterfaceOrion(ObservadorDoOrion):
             ligado = bool(evento.get("ligado"))
             self.__mic_ligado = ligado
             self.__btn_mic["btn"].config(
-                text=f"MICROFONE\n{'DESLIGAR' if ligado else 'LIGAR'}",
+                text=f"MICROFONE\n{'ATIVO' if ligado else 'DESLIGADO'}",
                 fg=ACCENT_EMERALD if ligado else ACCENT_RED,
             )
 
@@ -976,7 +977,7 @@ class InterfaceOrion(ObservadorDoOrion):
             ligada = bool(evento.get("ligada"))
             self.__camera_ligada = ligada
             self.__btn_cam["btn"].config(
-                text=f"CÂMERA\n{'DESLIGAR' if ligada else 'LIGAR'}",
+                text=f"CÂMERA\n{'ATIVA' if ligada else 'DESLIGADA'}",
                 fg=ACCENT_CYAN if ligada else ACCENT_RED,
             )
             if not ligada and not self.__orion.tem_camera:

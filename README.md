@@ -50,8 +50,8 @@ python main.py               # janela completa
 python main.py --terminal    # sem janela (texto puro)
 ```
 
-Na janela, os botões `MICROFONE` e `CÂMERA` mostram a **ação**: quando
-estão ativos, o rótulo é `DESLIGAR`; quando inativos, é `LIGAR`.
+Na janela, os botões `MICROFONE` e `CÂMERA` mostram o **estado**:
+`ATIVO`/`DESLIGADO` e `ATIVA`/`DESLIGADA`.
 
 Flags: `--texto` (digita em vez de falar) · `--sem-voz` (só escrito) ·
 `--eco` (cérebro offline) · `--aberto` (sem frase-senha) · `--terminal`.
@@ -67,6 +67,8 @@ entendendo errado, teste `python main.py --stt google` quando houver internet.
 
 Na janela, o painel **DIAGNÓSTICO DE VOZ** mostra `OUVINDO`, `TRANSCREVENDO`,
 `FRASE RECONHECIDA`, `NÃO RECONHECI`, `FALHA NA TRANSCRIÇÃO` e `RESPONDENDO`.
+A interface mostra a resposta completa, mas a voz fala no máximo duas frases
+curtas para não ficar lendo texto longo.
 Se a frase vier errada, o problema é transcrição; se vier certa e a ação
 estiver errada, o problema é compreensão. Quando ele não reconhece, o áudio
 é salvo em `conversas/debug_voz/ultimo_sem_reconhecimento.wav`.
