@@ -59,6 +59,8 @@ class OuvidosV2:
         # Callbacks
         self.__ao_nivel: Optional[Callable[[float], None]] = None
         self.__ao_frase: Optional[Callable[[str], None]] = None
+        self.__ao_estado: Optional[Callable[[str], None]] = None
+        self.__ao_parcial: Optional[Callable[[str], None]] = None
         self.__ao_wake: Optional[Callable[[str], None]] = None
         self.__ao_barge_in: Optional[Callable[[], None]] = None  # NOVO: callback barge-in
 
@@ -183,6 +185,8 @@ class OuvidosV2:
         self,
         ao_nivel: Optional[Callable[[float], None]] = None,
         ao_frase: Optional[Callable[[str], None]] = None,
+        ao_estado: Optional[Callable[[str], None]] = None,
+        ao_parcial: Optional[Callable[[str], None]] = None,
         ao_wake: Optional[Callable[[str], None]] = None,
         ao_barge_in: Optional[Callable[[], None]] = None,
     ) -> bool:
@@ -194,6 +198,8 @@ class OuvidosV2:
 
         self.__ao_nivel = ao_nivel
         self.__ao_frase = ao_frase
+        self.__ao_estado = ao_estado
+        self.__ao_parcial = ao_parcial
         self.__ao_wake = ao_wake
         self.__ao_barge_in = ao_barge_in
 
@@ -214,7 +220,16 @@ class OuvidosV2:
         self.__modo_continuo = True
         self.__thread = threading.Thread(target=self.__loop_audio, daemon=True)
         self.__thread.start()
+        self.__notificar_estado("ouvindo")
         return True
+
+    def __notificar_estado(self, estado: str) -> None:
+        """Avisa a interface em que ponto do pipeline de voz estamos."""
+        if self.__ao_estado:
+            try:
+                self.__ao_estado(estado)
+            except Exception:
+                pass
 
     def parar_continuo(self) -> None:
         """Para captura contínua."""
@@ -237,6 +252,7 @@ class OuvidosV2:
             self.__pa = None
         with self.__lock:
             self.__nivel = 0.0
+        self.__notificar_estado("parado")
 
     def __loop_audio(self) -> None:
         """Loop principal de áudio - roda em thread separada."""
@@ -301,7 +317,12 @@ class OuvidosV2:
                     if self.__stt_backend.accept_waveform(data):
                         texto = self.__stt_backend.get_result()
                         if texto and self.__ao_frase:
+                            self.__notificar_estado("reconhecido")
                             self.__ao_frase(texto)
+                    elif self.__ao_parcial and hasattr(self.__stt_backend, "partial"):
+                        parcial = self.__stt_backend.partial()
+                        if parcial and parcial.strip():
+                            self.__ao_parcial(parcial.strip())
                 except Exception:
                     pass
                 continue
@@ -310,6 +331,7 @@ class OuvidosV2:
             frase_audio = self.__vad_wrapper.process_frame(data)
             if frase_audio:
                 # Transcreve em thread separada para não bloquear
+                self.__notificar_estado("transcrevendo")
                 threading.Thread(
                     target=self.__transcrever_frase,
                     args=(frase_audio,),

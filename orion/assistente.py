@@ -187,8 +187,17 @@ class Assistente:
         def ao_nivel(nivel: float) -> None:
             self.__nivel_mic = nivel
 
+        def ao_estado(estado: str) -> None:
+            self.__emitir("stt_estado", valor=estado)
+
+        def ao_parcial(texto: str) -> None:
+            self.__emitir("stt_parcial", texto=texto)
+
         def ao_frase(frase: str) -> None:
             self.__nivel_mic = 0.0
+            # Ordem importa: a interface vê PRIMEIRO a frase reconhecida
+            # e só depois a resposta do Orion.
+            self.__emitir("stt_estado", valor="reconhecido")
             self.__emitir("voz_ouvida", texto=frase)
             # Nova frase => geração incrementa; processar antigo vira stale.
             self.__geracao += 1
@@ -208,7 +217,9 @@ class Assistente:
         set_barge = getattr(self.__ouvidos, "set_barge_in_callback", None)
         if callable(set_barge):
             set_barge(ao_barge_in)
-        return bool(iniciador(ao_nivel, ao_frase))
+        return bool(
+            iniciador(ao_nivel, ao_frase, ao_estado=ao_estado, ao_parcial=ao_parcial)
+        )
 
     def parar_escuta_continua(self) -> None:
         parador = getattr(self.__ouvidos, "parar_continuo", None)

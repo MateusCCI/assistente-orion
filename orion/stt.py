@@ -166,6 +166,18 @@ class VoskSTT(STTBackend):
         except Exception:
             return ""
 
+    def partial(self) -> str:
+        """Texto parcial do modo streaming (para mostrar enquanto você fala)."""
+        rec = getattr(self, "_stream_rec", None)
+        if rec is None:
+            return ""
+        try:
+            import json
+            texto = json.loads(rec.PartialResult()).get("partial", "")
+            return self._corrigir(texto)
+        except Exception:
+            return ""
+
 class STTEmCascata(STTBackend):
     """Tenta vários STTs até um devolver texto.
 

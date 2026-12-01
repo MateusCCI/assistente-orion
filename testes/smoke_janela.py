@@ -38,10 +38,37 @@ def main() -> None:
         assert "MICROFONE" in botao_mic["text"], botao_mic["text"]
         assert "CÂMERA" in botao_cam["text"], botao_cam["text"]
         assert canvas_reator.find_all(), "o símbolo JARVIS não desenhou nada"
+
+        # Diagnóstico de voz: o botão existe e os eventos aparecem antes da resposta.
+        botao_diag = ui._InterfaceOrion__btn_diagnostico["btn"]
+        assert "DIAGNÓSTICO" in botao_diag["text"], botao_diag["text"]
+        label_estado = ui._InterfaceOrion__label_diag_estado
+        label_frase = ui._InterfaceOrion__label_diag_frase
+        assert ui._InterfaceOrion__diagnostico_visivel
+
+        ui._InterfaceOrion__aplicar_evento(
+            {"tipo": "stt_estado", "valor": "transcrevendo"}
+        )
+        ui._InterfaceOrion__aplicar_evento(
+            {"tipo": "stt_parcial", "texto": "qual a cotação"}
+        )
+        ui._InterfaceOrion__aplicar_evento(
+            {"tipo": "voz_ouvida", "texto": "qual a cotação do dólar hoje"}
+        )
+        assert "TRANSCREVENDO" in label_estado["text"], label_estado["text"]
+        assert "qual a cotação do dólar hoje" in label_frase["text"], label_frase["text"]
+
+        # Um clique oculta; outro clique mostra de novo.
+        botao_diag.invoke()
+        assert not ui._InterfaceOrion__diagnostico_visivel
+        botao_diag.invoke()
+        assert ui._InterfaceOrion__diagnostico_visivel
+
         print(
             f"JANELA OK: CPU={cpu.valor:.0f}% MEM={memoria.valor:.0f}% "
-            f"| botões de microfone/câmera presentes | símbolo animado ativo"
+            f"| botões de microfone/câmera/diagnóstico | símbolo animado ativo"
         )
+        print("DIAGNÓSTICO OK: estado da transcrição e frase reconhecida aparecem na tela")
 
     raiz.after(2000, validar_requisitos_visuais)
     raiz.after(2500, ui.fechar)

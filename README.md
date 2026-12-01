@@ -65,6 +65,10 @@ No modo `--stt auto`, o Orion tenta uma cascata: **Google → Faster-Whisper →
 Se ele estiver cortando frase, fale pausando cerca de 1 segundo no fim. Se estiver
 entendendo errado, teste `python main.py --stt google` quando houver internet.
 
+Na janela, o painel **DIAGNÓSTICO DE VOZ** mostra `OUVINDO`, `TRANSCREVENDO`,
+`FRASE RECONHECIDA` e `RESPONDENDO`. Se a frase vier errada, o problema é
+transcrição; se vier certa e a ação estiver errada, o problema é compreensão.
+
 ## Memória (o Orion lembra entre sessões)
 
 Cada fala vai pro diário (`conversas/AAAA-MM-DD.json`) e pro índice de
@@ -144,7 +148,7 @@ Memoria ──► sessão + diário conversas/AAAA-MM-DD.json (data, hora, falan
 ## Testes
 
 ```bash
-.venv/bin/python -m unittest discover -s testes -t .   # 50 testes
+.venv/bin/python -m unittest discover -s testes -t .   # 51 testes
 .venv/bin/python testes/smoke_janela.py                # abre e fecha a janela
 ```
 Os testes rodam sem internet, sem microfone e sem câmera — tudo com

@@ -48,7 +48,8 @@ class OuvidosFake:
         self.__ligado = not self.__ligado
         return self.__ligado
 
-    def iniciar_continuo(self, ao_nivel=None, ao_frase=None) -> bool:
+    def iniciar_continuo(self, ao_nivel=None, ao_frase=None, ao_estado=None,
+                         ao_parcial=None) -> bool:
         self.__continuo_ativo = True
         return True
 
@@ -129,11 +130,11 @@ DONO = "Mateus"
 ROSTO = np.zeros((200, 200), dtype=np.uint8)
 
 
-def montar(pasta: Path, visao, cerebro=None, com_dono=False):
+def montar(pasta: Path, visao, cerebro=None, com_dono=False, ouvidos=None):
     banco = BancoDePessoas(pasta / "pessoas")
     if com_dono:
         banco.adicionar(DONO, ROSTO, dono=True)
-    ouvidos = OuvidosFake([])
+    ouvidos = ouvidos or OuvidosFake([])
     boca = BocaFake()
     cerebro = cerebro or EcoCerebro()
     habilidades = [QueHorasSao(), AbrirCoisa(), TocarMusica()]
@@ -395,6 +396,51 @@ class TesteHabilidadesNovas(unittest.TestCase):
             roda = RodarScript(Path(pasta))
             self.assertTrue(roda.sabe_executar("roda o script"))
             self.assertIn("42", roda.executar("roda o script"))
+
+
+class OuvidosDiagnosticoFake(OuvidosFake):
+    """Ouvidos falsos que chamam os callbacks do pipeline de voz."""
+
+    def iniciar_continuo(self, ao_nivel=None, ao_frase=None, ao_estado=None,
+                         ao_parcial=None) -> bool:
+        self._OuvidosFake__continuo_ativo = True
+        if ao_parcial:
+            ao_parcial("qual a cotação")
+        if ao_estado:
+            ao_estado("transcrevendo")
+        if ao_frase:
+            ao_frase("qual a cotação do dólar hoje")
+        return True
+
+
+class TesteDiagnosticoDeVoz(unittest.TestCase):
+    def testa_assistente_emite_eventos_de_transcricao(self):
+        eventos = []
+
+        class Observador(ObservadorDoOrion):
+            def ao_evento(self, evento):
+                eventos.append(evento)
+
+        with tempfile.TemporaryDirectory() as pasta:
+            orion, _, _, _ = montar(
+                Path(pasta), VisaoFake(["ninguem"]), com_dono=True,
+                ouvidos=OuvidosDiagnosticoFake([]),
+            )
+            orion.adicionar_observador(Observador())
+            self.assertTrue(orion.iniciar_escuta_continua())
+
+            # O callback dispara uma thread de processamento; sem esperar,
+            # o diretório temporário Some antes da memória salvar.
+            import time
+            time.sleep(0.3)
+
+            tipos = [e["tipo"] for e in eventos]
+            self.assertIn("stt_estado", tipos)
+            self.assertIn("stt_parcial", tipos)
+            self.assertIn("voz_ouvida", tipos)
+            self.assertIn({"tipo": "stt_estado", "valor": "transcrevendo"}, eventos)
+            self.assertIn({"tipo": "stt_estado", "valor": "reconhecido"}, eventos)
+            self.assertIn({"tipo": "voz_ouvida", "texto": "qual a cotação do dólar hoje"}, eventos)
 
 
 class TesteClima(unittest.TestCase):

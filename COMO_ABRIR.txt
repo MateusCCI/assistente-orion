@@ -72,6 +72,12 @@ No modo auto, a transcricao tenta: Google -> Faster-Whisper -> Vosk.
 Se o Orion cortar a frase, faça uma pausa de cerca de 1 segundo no final.
 Se entender errado, teste --stt google (com internet).
 
+Na janela, use o botao DIAGNOSTICO para ver:
+- OUVIDO/TRANSCREVENDO/FRASE RECONHECIDA
+- a frase exata que o microfone entendeu
+- se ele comecou a responder
+Assim voce sabe se errou na transcricao ou na resposta.
+
 6) Mudar a voz dentro do app
 ----------------------------
 Na janela, clique no botao VOICE (painel de controles) para alternar

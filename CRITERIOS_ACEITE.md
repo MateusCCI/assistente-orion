@@ -22,6 +22,7 @@ o que depende de hardware/ humano está marcado como **manual**.
 | Escutar e responder por voz | `orion/ouvidos_v2.py` (VAD → STT), `orion/boca.py` (TTS), `Assistente.__falar()` | Manual: falar e ouvir resposta |
 | Janela para digitar e ver respostas | `orion/interface.py`: campo de texto, botão `ENVIAR`, painel `CANAL DE COMUNICAÇÃO` | ✅ `smoke_janela.py` abre a interface |
 | Interface nunca congela | `Assistente` processa em thread; `InterfaceOrion` consome eventos por fila | ✅ suíte completa + `smoke_janela.py` |
+| Diagnóstico de voz | Painel `DIAGNÓSTICO DE VOZ`: mostra estado da transcrição e frase reconhecida antes da resposta | ✅ `smoke_janela.py` + `TesteDiagnosticoDeVoz` |
 
 Observação honesta: a fala real **não é provada por teste automático** porque depende de microfone, som e voz humana. O teste automatizado prova a lógica com peças falsas (injeção de dependência).
 
@@ -63,4 +64,4 @@ Manual para apresentação: dono diz a frase do `.env` → comando passa. Visita
 | Botão ativar/desativar câmera | `CÂMERA` + `Assistente.alternar_camera()` | ✅ `testa_botao_camera_solta_hardware_e_religa` |
 | Símbolo animado estilo JARVIS | `ReatorJarvis` no painel esquerdo | ✅ `smoke_janela.py` verifica itens desenhados |
 
-Estado da validação automática: **50 testes unitários** + teste de janela.
+Estado da validação automática: **51 testes unitários** + teste de janela.

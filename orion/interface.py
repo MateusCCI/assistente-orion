@@ -340,6 +340,7 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__verificando_presenca = False
         self.__encerrando = False
         self.__placeholder_ativo = False
+        self.__diagnostico_visivel = True
 
         self.__raiz = tk.Tk()
         self.__raiz.title(f"ORION — {NOME_DO_DONO}")
@@ -524,7 +525,7 @@ class InterfaceOrion(ObservadorDoOrion):
         painel.grid(row=1, column=1, sticky="nsew",
                     padx=(12, 24), pady=18)
         painel.columnconfigure(0, weight=1)
-        painel.rowconfigure(2, weight=1)
+        painel.rowconfigure(3, weight=1)
 
         # ── Telemetria obrigatória ──
         telemetria = tk.Frame(painel, bg=BG_DEEP)
@@ -544,7 +545,7 @@ class InterfaceOrion(ObservadorDoOrion):
         controles = tk.Frame(painel, bg=BG_PANEL,
                              highlightbackground=BORDER_DIM, highlightthickness=1)
         controles.grid(row=1, column=0, sticky="ew", pady=12)
-        for coluna, peso in enumerate((1, 1, 2, 1, 1, 1)):
+        for coluna, peso in enumerate((1, 1, 2, 1, 1, 1, 1)):
             controles.columnconfigure(coluna, weight=peso)
 
         self.__btn_mic = self.__criar_botao_controle(
@@ -594,11 +595,20 @@ class InterfaceOrion(ObservadorDoOrion):
             controles, 5, "PARAR", "FALA", ACCENT_RED,
             self.__parar_fala, padrao="FALA",
         )
+        self.__btn_diagnostico = self.__criar_botao_controle(
+            controles, 6, "DIAGNÓSTICO",
+            "ATIVO" if self.__diagnostico_visivel else "OCULTO",
+            ACCENT_VIOLET, self.__alternar_diagnostico,
+            padrao="ATIVO",
+        )
+
+        # ── Diagnóstico de voz ──
+        self.__montar_diagnostico_voz(painel)
 
         # ── Conversa ──
         conversa = tk.Frame(painel, bg=BG_PANEL,
                             highlightbackground=BORDER_DIM, highlightthickness=1)
-        conversa.grid(row=2, column=0, sticky="nsew", pady=12)
+        conversa.grid(row=3, column=0, sticky="nsew", pady=12)
         conversa.columnconfigure(0, weight=1)
         conversa.rowconfigure(1, weight=1)
 
@@ -633,7 +643,7 @@ class InterfaceOrion(ObservadorDoOrion):
         # ── Entrada de texto ──
         entrada = tk.Frame(painel, bg=BG_PANEL,
                            highlightbackground=BORDER_DIM, highlightthickness=1)
-        entrada.grid(row=3, column=0, sticky="ew")
+        entrada.grid(row=4, column=0, sticky="ew")
         entrada.columnconfigure(0, weight=1)
 
         tk.Label(entrada, text="PERGUNTA OU COMANDO", font=self.__fontes["etiqueta"],
@@ -668,6 +678,78 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__escrever_sistema(
             "Ações de executar programas, pesquisar e criar scripts são protegidas "
             "pela identificação do dono."
+        )
+
+    def __montar_diagnostico_voz(self, painel: tk.Frame) -> None:
+        """Painel que separa OUVIU de ENTENDEU.
+
+        Aqui você vê: o pipeline está ouvindo, transcrevendo, a frase
+        que ele reconheceu e quando ele começou a responder. Se a frase
+        vier errada, o problema é transcrição; se vier certa e a ação
+        errar, o problema é compreensão/roteamento.
+        """
+        self.__diagnostico_frame = tk.Frame(
+            painel, bg=BG_CARD, highlightbackground=BORDER_GLOW,
+            highlightthickness=1,
+        )
+        if self.__diagnostico_visivel:
+            self.__diagnostico_frame.grid(row=2, column=0, sticky="ew", pady=12)
+        self.__diagnostico_frame.columnconfigure(0, weight=1)
+
+        cabeca = tk.Frame(self.__diagnostico_frame, bg=BG_CARD)
+        cabeca.grid(row=0, column=0, sticky="ew", padx=14, pady=(12, 0))
+        tk.Label(cabeca, text="DIAGNÓSTICO DE VOZ", font=self.__fontes["etiqueta"],
+                 fg=TEXT_MUTED, bg=BG_CARD, anchor="w").pack(side="left")
+        self.__label_diag_estado = tk.Label(
+            cabeca, text="AGUARDANDO VOZ", font=self.__fontes["etiqueta"],
+            fg=TEXT_MUTED, bg=BG_CARD, anchor="e",
+        )
+        self.__label_diag_estado.pack(side="right")
+
+        self.__label_diag_frase = tk.Label(
+            self.__diagnostico_frame, text="Nenhuma frase reconhecida ainda.",
+            font=self.__fontes["pequena"], fg=TEXT_SECOND, bg=BG_CARD,
+            anchor="w", justify="left", wraplength=560,
+        )
+        self.__label_diag_frase.grid(row=1, column=0, sticky="ew",
+                                     padx=14, pady=(6, 12))
+
+    def __alternar_diagnostico(self) -> None:
+        self.__diagnostico_visivel = not self.__diagnostico_visivel
+        if self.__diagnostico_visivel:
+            self.__diagnostico_frame.grid(row=2, column=0, sticky="ew", pady=12)
+            estado_botao, cor = "ATIVO", ACCENT_VIOLET
+        else:
+            self.__diagnostico_frame.grid_remove()
+            estado_botao, cor = "OCULTO", TEXT_MUTED
+        self.__btn_diagnostico["btn"].config(
+            text=f"DIAGNÓSTICO\n{estado_botao}", fg=cor,
+        )
+        self.__escrever_sistema(
+            "Diagnóstico de voz " + ("ativado." if self.__diagnostico_visivel else "oculto.")
+        )
+
+    def __aplicar_estado_voz(self, estado: str | None) -> None:
+        rotulos = {
+            "ouvindo": ("OUVINDO", ACCENT_AMBER),
+            "transcrevendo": ("TRANSCREVENDO", ACCENT_VIOLET),
+            "reconhecido": ("FRASE PRONTA", ACCENT_EMERALD),
+            "parado": ("MICROFONE PARADO", TEXT_MUTED),
+            "interrompido": ("INTERROMPIDO", ACCENT_RED),
+            "pensando": ("PROCESSANDO", ACCENT_VIOLET),
+            "respondendo": ("RESPONDENDO", ACCENT_CYAN),
+            "dormindo": ("EM ESPERA", TEXT_MUTED),
+        }
+        texto, cor = rotulos.get(estado or "", ((estado or "").upper(), TEXT_SECOND))
+        self.__label_diag_estado.config(text=texto, fg=cor)
+
+    def __aplicar_frase_voz(self, texto: str, parcial: bool = False) -> None:
+        if not texto:
+            return
+        rotulo = "PARCIAL: " if parcial else "FRASE RECONHECIDA: "
+        self.__label_diag_frase.config(
+            text=f"{rotulo}{texto}",
+            fg=ACCENT_AMBER if parcial else TEXT_PRIMARY,
         )
 
     def __desenhar_avatar(self, nome: str | None, cor: str) -> None:
@@ -845,9 +927,13 @@ class InterfaceOrion(ObservadorDoOrion):
 
         if tipo == "fala":
             self.__escrever("ORION", evento.get("texto", ""), "orion")
+            self.__aplicar_estado_voz("respondendo")
 
         elif tipo == "estado":
-            self.__estado = evento.get("valor", "dormindo")
+            valor = evento.get("valor", "dormindo")
+            self.__estado = valor
+            if valor in ("pensando", "dormindo"):
+                self.__aplicar_estado_voz(valor)
 
         elif tipo == "presenca":
             self.__aplicar_presenca(evento.get("quem"))
@@ -882,8 +968,18 @@ class InterfaceOrion(ObservadorDoOrion):
                 fg=ACCENT_EMERALD if ligada else TEXT_MUTED,
             )
 
+        elif tipo == "stt_estado":
+            self.__aplicar_estado_voz(evento.get("valor"))
+
+        elif tipo == "stt_parcial":
+            self.__aplicar_frase_voz(evento.get("texto", ""), parcial=True)
+
         elif tipo == "voz_ouvida":
             self.__escrever("VOCÊ", evento.get("texto", ""), "usuario")
+            self.__aplicar_frase_voz(evento.get("texto", ""), parcial=False)
+
+        elif tipo == "barge_in":
+            self.__aplicar_estado_voz("interrompido")
 
         self.__btn_lock["btn"].config(
             text=f"BLOQUEIO\n{'ATIVO' if self.__travado else 'INATIVO'}",
