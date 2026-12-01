@@ -79,6 +79,14 @@ Para testar só a voz, sem janela nem cérebro:
 python main.py --testar-voz --stt google
 ```
 
+Se sua voz estiver baixa, o Orion agora aplica ganho automático antes da
+transcrição. Você pode ajustar no `.env`:
+
+```bash
+ORION_GANHO_MICROFONE=15
+ORION_PICO_MICROFONE=18000
+```
+
 Para testar só a digitação dentro da janela:
 
 ```bash
@@ -180,7 +188,7 @@ Na janela, o painel `DIAGNÓSTICO DE VOZ` mostra `OUVINDO`, `TRANSCREVENDO`,
 ## Testes
 
 ```bash
-.venv/bin/python -m unittest discover -s testes -t .   # 56 testes
+.venv/bin/python -m unittest discover -s testes -t .   # 58 testes
 .venv/bin/python testes/smoke_janela.py                # abre e fecha a janela
 ```
 Os testes rodam sem internet, sem microfone e sem câmera — tudo com

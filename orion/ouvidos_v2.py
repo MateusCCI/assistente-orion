@@ -19,6 +19,7 @@ Features:
 - Interrupção de fala (barge-in)
 - Thread-safe, non-blocking UI
 """
+import os
 import threading
 import time
 import queue
@@ -66,6 +67,10 @@ class OuvidosV2:
 
         # Estado
         self.__nivel = 0.0
+        # Ganho digital: microfones baixos chegam com pico pequeno e o
+        # STT devolve vazio. Ajustamos o pico sem deixar estourar.
+        self.__pico_alvo = int(os.getenv("ORION_PICO_MICROFONE", "18000"))
+        self.__ganho_maximo = float(os.getenv("ORION_GANHO_MICROFONE", "15"))
         self.__lock = threading.Lock()
         self.__fila_audio = queue.Queue(maxsize=100)
         self.__fila_frases: queue.Queue[str] = queue.Queue()
@@ -314,7 +319,8 @@ class OuvidosV2:
             # Streaming STT (Vosk): segmentação feita pelo próprio recognizer
             if hasattr(self.__stt_backend, "accept_waveform"):
                 try:
-                    if self.__stt_backend.accept_waveform(data):
+                    dados_voz = self.__aplicar_ganho_automatico(data)
+                    if self.__stt_backend.accept_waveform(dados_voz):
                         texto = self.__stt_backend.get_result()
                         if texto and self.__ao_frase:
                             self.__notificar_estado("reconhecido")
@@ -347,9 +353,13 @@ class OuvidosV2:
         """
         self.__notificar_estado("transcrevendo")
         if not self.__stt_backend or not self.__stt_backend.is_available():
+            audio_data = self.__aplicar_ganho_automatico(audio_data)
             self.__salvar_audio_debug(audio_data)
             self.__notificar_estado("sem_reconhecimento")
             return
+
+        # Deixa o áudio em um volume que o transcritor reconhece.
+        audio_data = self.__aplicar_ganho_automatico(audio_data)
 
         # Salva em arquivo temporário WAV
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
@@ -379,6 +389,33 @@ class OuvidosV2:
         self.__notificar_estado("reconhecido")
         if self.__ao_frase:
             self.__ao_frase(texto)
+
+    def __aplicar_ganho_automatico(self, audio_data: bytes) -> bytes:
+        """Amplifica áudio baixo sem deixar o pico estourar.
+
+        Usa o pico do trecho para calcular um ganho seguro: se o som já
+        está alto, quase não mexe; se está baixo, aproxima do alvo.
+        """
+        if not audio_data:
+            return audio_data
+        import struct
+
+        amostras = struct.unpack(f"<{len(audio_data) // 2}h", audio_data)
+        if not amostras:
+            return audio_data
+        pico = max((abs(v) for v in amostras), default=0)
+        if pico <= 0:
+            return audio_data
+
+        ganho = min(self.__ganho_maximo, max(1.0, self.__pico_alvo / pico))
+        if ganho <= 1.02:
+            return audio_data
+
+        ampliado = [
+            max(-32767, min(32767, int(v * ganho)))
+            for v in amostras
+        ]
+        return struct.pack(f"<{len(ampliado)}h", *ampliado)
 
     def __salvar_audio_debug(self, audio_data: bytes) -> None:
         """Guarda o último trecho não reconhecido (local, fora do git)."""

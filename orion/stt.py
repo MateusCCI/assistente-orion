@@ -132,15 +132,18 @@ class VoskSTT(STTBackend):
         """Corrige erros comuns do modelo Vosk para pt-BR."""
         if not texto:
             return texto
-        # Normaliza e corrige palavras frequentemente mal reconhecidas
+        palavras = texto.split()
+        # O Vosk costuma confundir o nome do assistente no início.
+        apelidos = {"oleo", "oléo", "óleo", "orlião", "orliao", "orleao", "orion"}
+        if palavras:
+            primeira = palavras[0].lower().strip(".,!?")
+            if primeira in apelidos:
+                palavras[0] = "orion"
+        # Correções pontuais de palavras muito mal reconhecidas.
         correcoes = {
-            "oleo": "orion",
-            "oléo": "orion",
-            "orion": "orion",
             "oi leão": "orion",
             "oi leao": "orion",
         }
-        palavras = texto.split()
         novas = [correcoes.get(p.lower().strip(".,!?"), p) for p in palavras]
         return " ".join(novas)
 

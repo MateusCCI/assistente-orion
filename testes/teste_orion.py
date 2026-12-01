@@ -465,6 +465,36 @@ class TesteDiagnosticoDeVoz(unittest.TestCase):
             self.assertIn({"tipo": "voz_ouvida", "texto": "qual a cotação do dólar hoje"}, eventos)
 
 
+class TesteGanhoAutomatico(unittest.TestCase):
+    def testa_audio_baixo_e_amplificado_sem_estourar(self):
+        import struct
+
+        from orion.ouvidos_v2 import OuvidosV2
+
+        ouvidos = OuvidosV2(modo_texto=True)
+        baixo = struct.pack("<4h", 100, -100, 100, -100)
+        ampliado = ouvidos._OuvidosV2__aplicar_ganho_automatico(baixo)
+
+        pico_original = 100
+        pico_novo = max(abs(v) for v in struct.unpack("<4h", ampliado))
+        self.assertGreater(pico_novo, pico_original)
+        self.assertLessEqual(pico_novo, 32767)
+
+        limite = min(ouvidos._OuvidosV2__ganho_maximo,
+                     max(1.0, ouvidos._OuvidosV2__pico_alvo / pico_original))
+        self.assertAlmostEqual(pico_novo, int(pico_original * limite), delta=1)
+
+    def testa_audio_alte_nao_estoura(self):
+        import struct
+
+        from orion.ouvidos_v2 import OuvidosV2
+
+        ouvidos = OuvidosV2(modo_texto=True)
+        alto = struct.pack("<4h", 30000, -30000, 30000, -30000)
+        saida = ouvidos._OuvidosV2__aplicar_ganho_automatico(alto)
+        self.assertEqual(saida, alto)
+
+
 class TesteClima(unittest.TestCase):
     def testa_skill_clima_sem_chave_usa_open_meteo(self):
         from orion.skills.clima import SkillClima

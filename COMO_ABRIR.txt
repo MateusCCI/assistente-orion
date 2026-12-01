@@ -33,6 +33,8 @@ Copie .env.example para .env e preencha:
   ORION_SENHA=...          (frase de destravar)
   ORION_VOZ=edge-antonio   (voz padrao: Edge TTS, natural)
   VOSK_MODEL_PATH=...      (opcional: o padrao ja aponta pra scripts/models)
+  ORION_GANHO_MICROFONE=15  (ajuste se sua voz estiver baixa)
+  ORION_PICO_MICROFONE=18000
 
 4) Cadastrar seu rosto (uma vez, voce na frente da camera)
 ---------------------------------------------------------

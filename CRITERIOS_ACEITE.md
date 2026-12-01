@@ -72,4 +72,4 @@ Manual para apresentação: dono diz a frase do `.env` → comando passa. Visita
 | Botão ativar/desativar câmera | `CÂMERA` + `Assistente.alternar_camera()` | ✅ `testa_botao_camera_solta_hardware_e_religa` |
 | Símbolo animado estilo JARVIS | `ReatorJarvis` no painel esquerdo | ✅ `smoke_janela.py` verifica itens desenhados |
 
-Estado da validação automática: **56 testes unitários** + teste de janela.
+Estado da validação automática: **58 testes unitários** + teste de janela.
