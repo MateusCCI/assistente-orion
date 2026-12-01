@@ -166,6 +166,50 @@ class VoskSTT(STTBackend):
         except Exception:
             return ""
 
+class STTEmCascata(STTBackend):
+    """Tenta vários STTs até um devolver texto.
+
+    A cascata é preguiçosa: o Google só carrega o próximo motor se ele
+    realmente falhar. Isso evita acordar Faster-Whisper e Vosk sem
+    necessidade quando a internet está boa.
+    """
+
+    def __init__(self, fabricas):
+        self.__fabricas = list(fabricas)
+        self.__backends: list[STTBackend] = []
+        self.__proximo_indice = 0
+
+    def __proximo_backend(self) -> STTBackend | None:
+        while self.__proximo_indice < len(self.__fabricas):
+            fabrica = self.__fabricas[self.__proximo_indice]
+            self.__proximo_indice += 1
+            try:
+                backend = fabrica()
+            except Exception:
+                continue
+            if backend.is_available():
+                self.__backends.append(backend)
+                return backend
+        return None
+
+    def is_available(self) -> bool:
+        return self.__proximo_backend() is not None
+
+    def transcribe(self, audio_file: str) -> str:
+        # Primeiro tenta os já instanciados; depois instala novos.
+        tentativas = list(self.__backends)
+        while True:
+            backend = tentativas.pop(0) if tentativas else self.__proximo_backend()
+            if backend is None:
+                return ""
+            try:
+                texto = backend.transcribe(audio_file)
+            except Exception:
+                continue
+            if texto and texto.strip():
+                return texto.strip()
+
+
 class WhisperCPPSTT(STTBackend):
     """STT via whisper.cpp (offline, alta qualidade).
 
@@ -231,8 +275,8 @@ class FasterWhisperSTT(STTBackend):
     Instalação: pip install faster-whisper
     """
 
-    def __init__(self, model: str = "base", language: str = "pt", device: str = "cpu"):
-        self.model = model
+    def __init__(self, model: str = None, language: str = "pt", device: str = "cpu"):
+        self.model = model or os.getenv("ORION_STT_MODELO", "base")
         self.language = language
         self.device = device
         self._model = None
@@ -271,7 +315,6 @@ class FasterWhisperSTT(STTBackend):
                 if sr != 16000:
                     return ""
                 frames = wf.readframes(wf.getnframes())
-            print("[FW] frames", len(frames), flush=True)
             if not frames:
                 return ""
             audio = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
@@ -311,12 +354,10 @@ def criar_stt(preferencia: str = "auto") -> STTBackend:
         print(f"({pref} não disponível, tentando próximo)")
 
     if pref == "auto":
-        # Ordem: offline rápido > offline qualidade > online
-        for name in ["vosk", "google"]:
-            stt = backends[name]()
-            if stt.is_available():
-                print(f"(usando STT: {name})")
-                return stt
+        # Cascata: tenta o melhor reconhecedor disponível e cai para o
+        # próximo se ele devolver vazio ou falhar. A cascata não expõe
+        # `accept_waveform`, então o pipeline usa VAD + transcrição.
+        return STTEmCascata([GoogleSTT, FasterWhisperSTT, VoskSTT])
 
     # Fallback final: Google
     return GoogleSTT()

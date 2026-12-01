@@ -61,6 +61,10 @@ Ajuste fino do áudio (sem editar código):
 `--stt auto|vosk|google|faster-whisper` (transcrição) ·
 `--wake porcupine` (só com `PORCUPINE_ACCESS_KEY` no `.env`).
 
+No modo `--stt auto`, o Orion tenta uma cascata: **Google → Faster-Whisper → Vosk**.
+Se ele estiver cortando frase, fale pausando cerca de 1 segundo no fim. Se estiver
+entendendo errado, teste `python main.py --stt google` quando houver internet.
+
 ## Memória (o Orion lembra entre sessões)
 
 Cada fala vai pro diário (`conversas/AAAA-MM-DD.json`) e pro índice de
@@ -90,6 +94,8 @@ poupa o projeto de quebrar quando o Google aposenta uma versão.
 | "abre a calculadora" / "abre o youtube" | abre programa ou site |
 | "toca hans zimmer" | acha no YouTube e abre tocando |
 | "pesquisa buracos negros" | busca na web e resume |
+| "qual a cotação do dólar?" | API de cotação (AwesomeAPI) |
+| "clima em São Paulo hoje" | API de clima (Open-Meteo, sem chave) |
 | "cria um script que ..." | gera e salva em `scripts_gerados/` |
 | "roda o script" | executa o último criado (só dono) |
 | "orion destravar" | login por frase-senha (plano B sem câmera) |
@@ -138,7 +144,7 @@ Memoria ──► sessão + diário conversas/AAAA-MM-DD.json (data, hora, falan
 ## Testes
 
 ```bash
-.venv/bin/python -m unittest discover -s testes -t .   # 43 testes
+.venv/bin/python -m unittest discover -s testes -t .   # 50 testes
 .venv/bin/python testes/smoke_janela.py                # abre e fecha a janela
 ```
 Os testes rodam sem internet, sem microfone e sem câmera — tudo com

@@ -49,6 +49,8 @@ python main.py
 | 5 | "Orion, que horas são" | "Hoje é segunda-feira, 30 de novembro de 2026..." | Fala + resposta |
 | 6 | "Orion, abre a calculadora" | Abre o programa | Executar programas |
 | 7 | "Orion, pesquisa o que é polimorfismo" | Responde com busca na web + LLM | Pesquisar na internet |
+| 7b | "Orion, qual a cotação do dólar?" | Valor atual da API de cotação | Pesquisa/API na internet |
+| 7c | "Orion, clima em São Paulo hoje?" | Clima atual do Open-Meteo, sem chave | API na internet |
 | 8 | "Orion, cria um script que soma dois números" | Gera o arquivo em `scripts_gerados/` | Criar scripts |
 | 9 | "Orion, toca uma música calma" | Abre o YouTube | Extras |
 | 10 | Abre o painel e aponta os medidores | CPU e memória ao vivo, reator animado | Interface estilo JARVIS |

@@ -122,8 +122,8 @@ class OuvidosV2:
             self.__vad_backend,
             sample_rate=self.__sample_rate,
             frame_ms=self.__frame_ms,
-            grace_frames=25,  # ~500ms silêncio para fechar frase
-            min_frames=15,    # ignora segmentos < ~300ms (ruido)
+            grace_frames=50,  # ~1s de silêncio para fechar a frase
+            min_frames=8,     # aceita recados curtos (~160ms)
         )
 
         # STT

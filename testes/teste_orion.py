@@ -322,7 +322,41 @@ class TesteHabilidadesNovas(unittest.TestCase):
         from orion.habilidades.pesquisa import Pesquisar
 
         p = Pesquisar(BuscadorQueFalha(), CerebroFixo("não deveria chegar aqui"))
-        self.assertIn("sem internet", p.executar("pesquisa qualquer coisa"))
+        resposta = p.executar("pesquisa qualquer coisa")
+        self.assertIn("busca web não respondeu", resposta)
+        self.assertNotIn("sem internet", resposta)
+
+    def testa_pesquisa_sem_resultado_nao_mente_sobre_internet(self):
+        from orion.habilidades.pesquisa import Pesquisar
+
+        class BuscadorSemResultado:
+            def text(self, termo, max_results=4):
+                raise RuntimeError("DDGSException No results found.")
+
+        p = Pesquisar(BuscadorSemResultado(), CerebroFixo("não deveria chegar aqui"))
+        resposta = p.executar("qual a cotação do dólar hoje")
+        self.assertIn("Não encontrei resultados", resposta)
+        self.assertNotIn("sem internet", resposta)
+
+    def testa_pesquisa_tenta_consulta_simplificada(self):
+        from orion.habilidades.pesquisa import Pesquisar
+
+        class BuscadorQueFalaDepoisAcha:
+            def __init__(self):
+                self.chamadas = []
+
+            def text(self, termo, max_results=4):
+                self.chamadas.append(termo)
+                if len(self.chamadas) == 1:
+                    raise RuntimeError("DDGSException No results found.")
+                return [{"title": "Polimorfismo", "body": "É da POO."}]
+
+        buscador = BuscadorQueFalaDepoisAcha()
+        p = Pesquisar(buscador, CerebroFixo("resumo da POO"))
+        resposta = p.executar("pesquisa o que é polimorfismo")
+        self.assertEqual(resposta, "resumo da POO")
+        self.assertEqual(len(buscador.chamadas), 2)
+        self.assertEqual(buscador.chamadas[1], "polimorfismo")
 
     def testa_pesquisa_gatilho_dolar(self):
         from orion.habilidades.pesquisa import Pesquisar
@@ -361,6 +395,87 @@ class TesteHabilidadesNovas(unittest.TestCase):
             roda = RodarScript(Path(pasta))
             self.assertTrue(roda.sabe_executar("roda o script"))
             self.assertIn("42", roda.executar("roda o script"))
+
+
+class TesteClima(unittest.TestCase):
+    def testa_skill_clima_sem_chave_usa_open_meteo(self):
+        from orion.skills.clima import SkillClima
+
+        class ClienteFake:
+            def geocodificar(self, cidade):
+                assert cidade == "São Paulo"
+                return [{"name": "São Paulo", "latitude": -23.5, "longitude": -46.6}]
+
+            def clima_atual(self, latitude, longitude):
+                return {
+                    "current": {
+                        "temperature_2m": 18.6,
+                        "apparent_temperature": 21.6,
+                        "relative_humidity_2m": 98,
+                        "wind_speed_10m": 0.4,
+                        "weather_code": 3,
+                    }
+                }
+
+        resposta = SkillClima(cliente=ClienteFake()).execute(
+            "clima em São Paulo hoje", {}
+        )
+        self.assertIn("Clima em São Paulo", resposta)
+        self.assertIn("18,6 °C", resposta)
+        self.assertIn("nublado", resposta)
+
+    def testa_skill_clima_cidade_inexistente(self):
+        from orion.skills.clima import SkillClima
+
+        class ClienteFake:
+            def geocodificar(self, cidade):
+                return []
+
+            def clima_atual(self, latitude, longitude):
+                raise AssertionError("não deveria consultar o clima")
+
+        resposta = SkillClima(cliente=ClienteFake()).execute(
+            "clima em Cidade Inexistente", {}
+        )
+        self.assertIn("Não achei a cidade", resposta)
+
+
+class TesteCotacao(unittest.TestCase):
+    def testa_identifica_pedido_de_dolar(self):
+        from orion.habilidades.cotacao import Cotacao
+
+        c = Cotacao()
+        self.assertTrue(c.sabe_executar("qual a cotação do dólar hoje"))
+        self.assertTrue(c.sabe_executar("quanto está o euro"))
+        self.assertFalse(c.sabe_executar("abre a calculadora"))
+
+    def testa_cotacao_com_cliente_falso(self):
+        from orion.habilidades.cotacao import Cotacao
+
+        def cliente_falso(par):
+            assert par == "USD-BRL"
+            return {
+                "USDBRL": {
+                    "name": "Dólar Americano/Real Brasileiro",
+                    "bid": "5.5685",
+                    "pctChange": "0.208749",
+                    "create_date": "2026-11-30 20:42:55",
+                }
+            }
+
+        resposta = Cotacao(cliente_falso).executar("qual a cotação do dólar hoje")
+        self.assertIn("Dólar Americano/Real Brasileiro", resposta)
+        self.assertIn("5,5685", resposta)
+
+    def testa_cotacao_fora_do_ar_avisa_sem_mentir_sobre_internet(self):
+        from orion.habilidades.cotacao import Cotacao
+
+        def cliente_falso(par):
+            raise ConnectionError("falhou")
+
+        resposta = Cotacao(cliente_falso).executar("qual a cotação do dólar hoje")
+        self.assertIn("cotação não respondeu", resposta)
+        self.assertNotIn("sem internet", resposta)
 
 
 class TesteReconhecedorSenha(unittest.TestCase):

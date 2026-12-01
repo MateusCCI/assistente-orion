@@ -14,3 +14,4 @@ numpy
 psutil
 Pillow
 vosk
+faster-whisper

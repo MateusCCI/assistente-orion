@@ -25,6 +25,7 @@ from orion.config import (
     SENHA_DO_DONO,
 )
 from orion.habilidades.abrir import AbrirCoisa
+from orion.habilidades.cotacao import Cotacao
 from orion.habilidades.hora import QueHorasSao
 from orion.habilidades.musica import TocarMusica
 from orion.habilidades.scripts import CriarScript, RodarScript
@@ -76,17 +77,16 @@ def montar_assistente(texto: bool, sem_voz: bool, eco: bool, aberto: bool,
     # Skills classicas (compatibilidade)
     habilidades_classicas = [
         QueHorasSao(),
+        Cotacao(),
         AbrirCoisa(),
         TocarMusica(),
         CriarScript(cerebro, PASTA_SCRIPTS),
         RodarScript(PASTA_SCRIPTS),
     ]
     try:
-        from ddgs import DDGS
+        from orion.habilidades.pesquisa import BuscadorWeb, Pesquisar
 
-        from orion.habilidades.pesquisa import Pesquisar
-
-        habilidades_classicas.insert(3, Pesquisar(DDGS(), cerebro))
+        habilidades_classicas.insert(3, Pesquisar(BuscadorWeb(), cerebro))
     except Exception:
         print("(aviso: sem buscador web instalado -- pesquisa desligada)")
 

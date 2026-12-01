@@ -1,39 +1,112 @@
-"""Skill de exemplo: Clima (requer API key).
+"""Skill de clima usando o Open-Meteo (sem chave de API).
 
-Para usar:
-1. Obtenha API key gratuita em https://openweathermap.org/api
-2. Configure OPENWEATHER_API_KEY no .env
-3. A skill será carregada automaticamente
+Antes esta skill dependia de `OPENWEATHER_API_KEY`. Agora ela consulta
+duas APIs públicas e gratuitas:
+
+1. geocoding — transforma "São Paulo" em latitude/longitude;
+2. forecast — devolve temperatura, sensação, umidade, vento e o código
+   do tempo (código WMO traduzido para português).
+
+O cliente HTTP entra por injeção de dependência. Nos testes entra um
+cliente falso; na apresentação entra o cliente real com `requests`.
 """
-import os
 import re
-import requests
-from typing import Dict
+from typing import Any, Dict
+
 from orion.skills import SkillBase, SkillManifest
 
 
+CODIGOS_CLIMA: Dict[int, str] = {
+    0: "céu limpo",
+    1: "quase limpo",
+    2: "parcialmente nublado",
+    3: "nublado",
+    45: "nevoeiro",
+    48: "nevoeiro com geada",
+    51: "garoa leve",
+    53: "garoa",
+    55: "garoa forte",
+    56: "garoa congelante",
+    57: "garoa congelante forte",
+    61: "chuva fraca",
+    63: "chuva",
+    65: "chuva forte",
+    66: "chuva congelante",
+    67: "chuva congelante forte",
+    71: "neve fraca",
+    73: "neve",
+    75: "neve forte",
+    77: "flocos de neve",
+    80: "pancadas de chuva",
+    81: "pancadas de chuva",
+    82: "pancadas de chuva fortes",
+    85: "neve fraca",
+    86: "neve forte",
+    95: "tempestade",
+    96: "tempestade com granizo",
+    99: "tempestade com granizo forte",
+}
+
+
+class ClienteOpenMeteo:
+    """Cliente real das duas APIs do Open-Meteo (sem chave)."""
+
+    def geocodificar(self, cidade: str) -> list[Dict[str, Any]]:
+        import requests
+
+        resposta = requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={
+                "name": cidade,
+                "count": 1,
+                "language": "pt",
+                "format": "json",
+            },
+            timeout=10,
+        )
+        resposta.raise_for_status()
+        return resposta.json().get("results", [])
+
+    def clima_atual(self, latitude: float, longitude: float) -> Dict[str, Any]:
+        import requests
+
+        resposta = requests.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": latitude,
+                "longitude": longitude,
+                "current": (
+                    "temperature_2m,relative_humidity_2m,"
+                    "apparent_temperature,precipitation,"
+                    "weather_code,wind_speed_10m"
+                ),
+                "timezone": "America/Sao_Paulo",
+            },
+            timeout=10,
+        )
+        resposta.raise_for_status()
+        return resposta.json()
+
+
 class SkillClima(SkillBase):
-    """Skill: consulta clima atual e previsão."""
+    """Skill: consulta clima atual por cidade, sem chave de API."""
 
     MANIFEST = SkillManifest(
         nome="clima",
-        versao="1.0.0",
-        descricao="Consulta clima atual e previsão para uma cidade",
+        versao="1.1.0",
+        descricao="Consulta clima atual e previsão para uma cidade (Open-Meteo)",
         comandos=["clima", "tempo", "temperatura", "previsão", "previsao", "chuva", "sol"],
         requer_internet=True,
         tags=["clima", "informação", "externo"],
         config_schema={
             "cidade_padrao": {"type": "string", "default": "São Paulo"},
-            "unidades": {"type": "string", "enum": ["metric", "imperial"], "default": "metric"},
         },
     )
 
-    def __init__(self, config: Dict = None, cerebro=None, boca=None):
+    def __init__(self, config: Dict = None, cerebro=None, boca=None, cliente=None):
         super().__init__(config, cerebro, boca)
-        self.api_key = os.environ.get("OPENWEATHER_API_KEY")
         self.cidade_padrao = self.config.get("cidade_padrao", "São Paulo")
-        self.unidades = self.config.get("unidades", "metric")
-        self.base_url = "https://api.openweathermap.org/data/2.5"
+        self.__cliente = cliente or ClienteOpenMeteo()
 
     def sabe_executar(self, comando: str) -> bool:
         """Só aceita se a frase FALA de clima.
@@ -45,7 +118,6 @@ class SkillClima(SkillBase):
         """
         comando_lower = comando.lower()
 
-        # Palavras que só existem no assunto clima
         explicitas = ("clima", "temperatura", "previsão", "previsao",
                       "chuva", "chover", "chovendo", "umidade", "vento",
                       "frio", "calor", "ensolarado", "nublado")
@@ -62,11 +134,8 @@ class SkillClima(SkillBase):
         return False
 
     def _extrair_cidade(self, comando: str) -> str:
-        """Extrai nome da cidade do comando."""
-        import re
+        """Extrai cidade do comando, sem deixar 'hoje' no nome."""
         comando_lower = comando.lower()
-
-        # Padrões: "clima em São Paulo", "tempo para Rio", "como está em BH"
         padroes = [
             r"clima\s+(?:em|para|na|no)\s+([\w\sà-ÿ]+)",
             r"tempo\s+(?:em|para|na|no)\s+([\w\sà-ÿ]+)",
@@ -76,103 +145,73 @@ class SkillClima(SkillBase):
         ]
 
         for padrao in padroes:
-            match = re.search(padrao, comando_lower)
-            if match:
-                return match.group(1).strip().title()
+            encontrado = re.search(padrao, comando_lower)
+            if encontrado:
+                return self.__limpar_cidade(encontrado.group(1))
 
         return self.cidade_padrao
 
-    def _fallback_web(self, comando: str) -> str:
-        """Sem chave do OpenWeather: busca na web e resume com o cérebro."""
-        cidade = self._extrair_cidade(comando)
-        termo = f"clima {cidade} hoje temperatura previsão"
+    @staticmethod
+    def __limpar_cidade(texto: str) -> str:
+        cidade = texto.strip(" ?,.;:!").strip()
+        # A fala vem com enchimento: "clima em São Paulo hoje".
+        cidade = re.sub(
+            r"\b(hoje|agora|amanha|amanhã|atualmente|atual|depois|tarde|noite)\b.*$",
+            "", cidade,
+        ).strip(" ?,.;:!").strip()
+        return cidade.title() if cidade else "São Paulo"
+
+    @staticmethod
+    def descrever_codigo(codigo: Any) -> str:
         try:
-            from ddgs import DDGS
-
-            resultados = list(DDGS().text(termo, max_results=4))
-        except Exception:
-            return (
-                "Não consegui ver o clima: configure OPENWEATHER_API_KEY no .env "
-                "ou verifique sua internet."
-            )
-        if not resultados:
-            return f"Não encontrei informações de clima para {cidade}."
-        contexto = "\n".join(
-            f"- {r.get('title', '')}: {r.get('body', '')}" for r in resultados
-        )
-        if self._cerebro is not None:
-            try:
-                return self._cerebro.responder(
-                    f"Resuma em no máximo 2 frases curtas o clima atual em {cidade}, "
-                    f"com base nestes dados da web:\n{contexto}",
-                    [],
-                )
-            except Exception:
-                pass
-        return f"Clima em {cidade} (via web): {resultados[0].get('body', '')[:200]}"
-
-    def _consultar_clima(self, cidade: str) -> Dict:
-        """Consulta API OpenWeatherMap."""
-        if not self.api_key:
-            return {"erro": "API key não configurada (OPENWEATHER_API_KEY)"}
-
-        try:
-            # Geocoding para obter lat/lon
-            geo_url = f"http://api.openweathermap.org/geo/1.0/direct"
-            geo_params = {"q": cidade, "limit": 1, "appid": self.api_key}
-            geo_resp = requests.get(geo_url, params=geo_params, timeout=10)
-            geo_data = geo_resp.json()
-
-            if not geo_data:
-                return {"erro": f"Cidade '{cidade}' não encontrada"}
-
-            lat, lon = geo_data[0]["lat"], geo_data[0]["lon"]
-            cidade_nome = geo_data[0].get("name", cidade)
-
-            # Clima atual
-            weather_url = f"{self.base_url}/weather"
-            weather_params = {
-                "lat": lat, "lon": lon,
-                "appid": self.api_key,
-                "units": self.unidades,
-                "lang": "pt_br"
-            }
-            weather_resp = requests.get(weather_url, params=weather_params, timeout=10)
-            weather = weather_resp.json()
-
-            return {
-                "cidade": cidade_nome,
-                "temperatura": weather["main"]["temp"],
-                "sensacao": weather["main"]["feels_like"],
-                "minima": weather["main"]["temp_min"],
-                "maxima": weather["main"]["temp_max"],
-                "umidade": weather["main"]["humidity"],
-                "descricao": weather["weather"][0]["description"],
-                "vento": weather["wind"]["speed"],
-            }
-
-        except requests.Timeout:
-            return {"erro": "Timeout na consulta"}
-        except Exception as e:
-            return {"erro": f"Erro: {e}"}
+            return CODIGOS_CLIMA.get(int(codigo), "condição não identificada")
+        except (TypeError, ValueError):
+            return "condição não identificada"
 
     def execute(self, comando: str, contexto: Dict) -> str:
-        # Sem chave do OpenWeather: cai pra busca na web (não trava o usuário).
-        if not self.api_key:
-            return self._fallback_web(comando)
         cidade = self._extrair_cidade(comando)
-        resultado = self._consultar_clima(cidade)
 
-        if "erro" in resultado:
-            return f"Não consegui ver o clima: {resultado['erro']}"
+        try:
+            lugares = self.__cliente.geocodificar(cidade)
+        except Exception:
+            return "A consulta de clima não respondeu agora, chefe."
 
-        temp_unit = "°C" if self.unidades == "metric" else "°F"
-        vento_unit = "m/s" if self.unidades == "metric" else "mph"
+        if not lugares:
+            return f"Não achei a cidade {cidade}."
+
+        lugar = lugares[0]
+        try:
+            dados = self.__cliente.clima_atual(lugar["latitude"], lugar["longitude"])
+        except Exception:
+            return "A consulta de clima não respondeu agora, chefe."
+
+        atual = dados.get("current", {})
+        if not atual:
+            return "A API de clima não devolveu dados atuais."
+
+        descricao = self.descrever_codigo(atual.get("weather_code"))
+        temperatura = atual.get("temperature_2m")
+        sensacao = atual.get("apparent_temperature")
+        umidade = atual.get("relative_humidity_2m")
+        vento = atual.get("wind_speed_10m")
+
+        if temperatura is None:
+            return "A API de clima não devolveu a temperatura."
+
+        def numero_br(valor: Any, casas: int = 1) -> str:
+            return f"{float(valor):.{casas}f}".replace(".", ",")
+
+        parte_temp = f"{numero_br(temperatura)} °C"
+        if sensacao is not None:
+            parte_temp += f" (sensação de {numero_br(sensacao)} °C)"
+        parte_extra = []
+        if umidade is not None:
+            parte_extra.append(f"umidade {umidade}%")
+        if vento is not None:
+            parte_extra.append(f"vento a {numero_br(vento, 0)} km/h")
+        sufixo = f". {', '.join(parte_extra)}." if parte_extra else "."
 
         return (
-            f"Clima em {resultado['cidade']}: {resultado['descricao'].capitalize()}. "
-            f"Temperatura: {resultado['temperatura']:.1f}{temp_unit} "
-            f"(sensação {resultado['sensacao']:.1f}{temp_unit}), "
-            f"mín {resultado['minima']:.1f}{temp_unit} / máx {resultado['maxima']:.1f}{temp_unit}. "
-            f"Umidade: {resultado['umidade']}%, Vento: {resultado['vento']}{vento_unit}."
+            f"Clima em {lugar.get('name', cidade)}: {descricao}. "
+            f"Temperatura {parte_temp}{sufixo}"
         )

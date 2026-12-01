@@ -65,7 +65,7 @@ source .venv/bin/activate
 python main.py                      # janela completa (padrão)
 python main.py --texto --eco --sem-voz --terminal   # núcleo sem rede/mic
 python cadastrar_rosto.py           # cadastro do dono (uma vez)
-python -m unittest discover -s testes -t .          # 43 testes
+python -m unittest discover -s testes -t .          # 50 testes
 python testes/smoke_janela.py       # janela abre/fecha sozinha
 python main.py --vad webrtc         # troca o detector de fala
 ```

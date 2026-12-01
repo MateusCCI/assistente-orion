@@ -30,7 +30,8 @@ Observação honesta: a fala real **não é provada por teste automático** porq
 | Requisito | Onde está implementado | Prova |
 |---|---|---|
 | Abrir programas | `orion/habilidades/abrir.py` (`AbrirCoisa`) | ✅ testes de reconhecimento/ execução |
-| Pesquisar na internet | `orion/habilidades/pesquisa.py` (`Pesquisar`) | ✅ busca fake e falha sem internet |
+| Pesquisar na internet | `orion/habilidades/pesquisa.py` (`Pesquisar`) | ✅ busca fake, região Brasil, erro sem resultado e consulta simplificada |
+| Cotação e clima por API | `habilidades/cotacao.py` e `skills/clima.py` | ✅ testes com clientes falsos; APIs reais validadas manualmente |
 | Criar scripts Python/ JavaScript/ Java/ TS | `orion/habilidades/scripts.py` (`CriarScript`) | ✅ gravação de `.py`; extensões suportadas |
 | Rodar scripts | `RodarScript` | ✅ execução de `.py` |
 | Só o dono executa essas ações | `Assistente.__responder_com_autorizacao()` | ✅ `testa_visitante_conversa_mas_comando_e_negado` |
@@ -62,4 +63,4 @@ Manual para apresentação: dono diz a frase do `.env` → comando passa. Visita
 | Botão ativar/desativar câmera | `CÂMERA` + `Assistente.alternar_camera()` | ✅ `testa_botao_camera_solta_hardware_e_religa` |
 | Símbolo animado estilo JARVIS | `ReatorJarvis` no painel esquerdo | ✅ `smoke_janela.py` verifica itens desenhados |
 
-Estado da validação automática: **43 testes unitários** + teste de janela.
+Estado da validação automática: **50 testes unitários** + teste de janela.

@@ -65,10 +65,12 @@ Combinacoes uteis:
 --------------------------------------
   python main.py --vad webrtc      (detector de fala: simple|webrtc|silero)
   python main.py --stt vosk        (transcricao: auto|vosk|google|faster-whisper)
+  python main.py --stt google      (reconhecimento online, geralmente mais preciso)
   python main.py --wake porcupine  (precisa de PORCUPINE_ACCESS_KEY no .env)
 
-Se o Orion "nao te ouvir" no ensaio, teste --vad webrtc antes de mexer
-em qualquer arquivo.
+No modo auto, a transcricao tenta: Google -> Faster-Whisper -> Vosk.
+Se o Orion cortar a frase, faça uma pausa de cerca de 1 segundo no final.
+Se entender errado, teste --stt google (com internet).
 
 6) Mudar a voz dentro do app
 ----------------------------

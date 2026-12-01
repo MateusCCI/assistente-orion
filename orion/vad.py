@@ -206,7 +206,9 @@ def criar_vad(preferencia: str = "auto") -> VADBackend:
         print(f"(VAD '{preferencia}' não existe — usando o automático)")
 
     # auto
-    vad = WebRTCVAD(aggressiveness=2)
+    # Agressividade 1: menos corte de fala. Na apresentação vale mais
+    # reconhecer a frase do que evitar um falso disparo ocasional.
+    vad = WebRTCVAD(aggressiveness=1)
     if vad._vad is not None:
         return vad
     vad = SileroVAD()
@@ -226,7 +228,7 @@ class VADWrapper:
     """
 
     def __init__(self, backend: VADBackend, sample_rate: int = 16000,
-                 frame_ms: int = 20, grace_frames: int = 15, min_frames: int = 15):
+                 frame_ms: int = 20, grace_frames: int = 50, min_frames: int = 8):
         self.backend = backend
         self.sample_rate = sample_rate
         self.frame_size = sample_rate * frame_ms // 1000
