@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guia de estudo de POO com o Orion</title>
+<style>
+  :root {
+    --bg: #060a12;
+    --panel: #0b121d;
+    --card: #0f1927;
+    --input: #111e2e;
+    --border: #24354c;
+    --border-soft: #1a2739;
+    --text: #e9f1fb;
+    --text-soft: #b2c2d6;
+    --text-muted: #8fa2b8;
+    --cyan: #57def0;
+    --blue: #7ea6ff;
+    --emerald: #59dda4;
+    --amber: #f4c26b;
+    --red: #ff8b93;
+    --shadow: 0 1px 0 rgba(255, 255, 255, .02);
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", Inter, Roboto, "DejaVu Sans", Arial, sans-serif;
+    font-size: 17px;
+    line-height: 1.68;
+  }
+
+  .wrap {
+    max-width: min(75ch, 92vw);
+    margin: 0 auto;
+    padding: 56px 20px 88px;
+  }
+
+  header {
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
+    border-radius: 18px;
+    padding: 28px 24px;
+    box-shadow: var(--shadow);
+  }
+
+  h1 {
+    margin: 0 0 10px;
+    font-size: clamp(2rem, 5vw, 2.7rem);
+    line-height: 1.15;
+    letter-spacing: -.02em;
+  }
+
+  h2 {
+    margin: 58px 0 14px;
+    font-size: 1.45rem;
+    line-height: 1.3;
+    letter-spacing: -.01em;
+  }
+
+  h3 {
+    margin: 34px 0 10px;
+    font-size: 1.12rem;
+    color: var(--cyan);
+  }
+
+  h4 {
+    margin: 24px 0 8px;
+    font-size: 1rem;
+    color: var(--text);
+  }
+
+  p { margin: 0 0 16px; }
+
+  a {
+    color: var(--cyan);
+    text-decoration-color: rgba(87, 222, 240, .45);
+    text-underline-offset: 4px;
+  }
+
+  ul, ol { margin: 0 0 18px; padding-left: 24px; }
+
+  li { margin: 6px 0; }
+
+  code {
+    font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", Consolas, monospace;
+    font-size: .92em;
+    background: var(--input);
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    padding: 1px 5px;
+  }
+
+  pre {
+    margin: 0 0 18px;
+    padding: 16px 18px;
+    background: var(--input);
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    overflow: auto;
+    font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", Consolas, monospace;
+    font-size: .9rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+  }
+
+  pre code {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--text);
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border-soft);
+    border-radius: 14px;
+    padding: 18px 20px;
+    margin: 18px 0;
+  }
+
+  .grid {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    margin: 18px 0 24px;
+  }
+
+  .grid > div {
+    background: var(--card);
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+
+  .toc {
+    background: var(--card);
+    border: 1px solid var(--border-soft);
+    border-radius: 14px;
+    padding: 14px 18px;
+    margin-top: 24px;
+  }
+
+  .toc ul {
+    margin: 0;
+    padding-left: 20px;
+    columns: 2;
+    column-gap: 26px;
+  }
+
+  @media (max-width: 720px) {
+    .toc ul { columns: 1; }
+    .wrap { padding: 28px 16px 64px; }
+  }
+
+  .note {
+    background: rgba(89, 221, 164, .08);
+    border: 1px solid rgba(89, 221, 164, .32);
+    border-radius: 12px;
+    padding: 14px 16px;
+    color: var(--text);
+  }
+
+  .warning {
+    background: rgba(255, 139, 147, .08);
+    border: 1px solid rgba(255, 139, 147, .34);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    background: var(--card);
+    margin: 18px 0 24px;
+  }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 560px;
+  }
+
+  th, td {
+    text-align: left;
+    vertical-align: top;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  th {
+    color: var(--text-muted);
+    font-size: .82rem;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+
+  tr:last-child td { border-bottom: 0; }
+
+  details {
+    background: var(--card);
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin: 14px 0;
+  }
+
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--cyan);
+  }
+
+  summary:focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  details[open] summary { margin-bottom: 10px; }
+
+  .copy-row {
+    display: flex;
+    justify-content: flex-end;
+    margin: -8px 0 18px;
+  }
+
+  button {
+    font: inherit;
+    font-size: .84rem;
+    font-weight: 600;
+    color: var(--bg);
+    background: var(--cyan);
+    border: 0;
+    border-radius: 999px;
+    padding: 7px 14px;
+    cursor: pointer;
+  }
+
+  button:hover { background: #7ee8f6; }
+  button:active { transform: translateY(1px); }
+  button:focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: 3px;
+  }
+
+  footer {
+    margin-top: 64px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border-soft);
+    color: var(--text-muted);
+    font-size: .9rem;
+  }
+
+  @media print {
+    body { background: #fff; color: #111; }
+    header, .card, .grid > div, .toc, .table-wrap, details, pre {
+      background: #fff;
+      border-color: #ccc;
+      color: #111;
+    }
+    a { color: #06c; }
+    code, pre code, th, td { color: #111; }
+    pre { background: #f6f8fa; }
+    button { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Guia de estudo de POO com o Orion</h1>
+  <p>Use o código do próprio assistente para aprender, revisar e ensaiar a arguição. Este guia tem mapa de classes, roteiro de perguntas e prompts prontos para o Gemini LM.</p>
+  <div class="note">
+    <strong>Regra de segurança:</strong> nunca cole o arquivo <code>.env</code>, conversas salvas, rostos ou chaves de API no Gemini. A frase-senha real fica no <code>.env</code> local.
+  </div>
+</header>
+
+<nav class="toc" aria-label="Sumário">
+  <ul>
+    <li><a href="#como-usar">Como usar</a></li>
+    <li><a href="#mapa">Mapa do projeto</a></li>
+    <li><a href="#conceitos">Conceitos com exemplos</a></li>
+    <li><a href="#prompts">Prompts para Gemini</a></li>
+    <li><a href="#arguicao">Perguntas prováveis</a></li>
+    <li><a href="#demo">Roteiro da demo</a></li>
+    <li><a href="#checklist">Checklist final</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<section id="como-usar">
+  <h2>1. Como usar</h2>
+  <p>Abra o terminal na pasta do projeto e rode os três comandos abaixo. Se algum falhar, anote o nome do erro — erro com nome ajuda muito na explicação.</p>
+  <div class="copy-row"><button type="button" data-copy="cmd-preparar">Copiar comandos</button></div>
+  <pre id="cmd-preparar"><code>source .venv/bin/activate
+
+python -m unittest discover -s testes -t .
+python testes/smoke_janela.py
+python main.py</code></pre>
+  <p>Os dois primeiros provam a lógica sem depender de microfone, câmera ou internet. O terceiro liga a experiência completa.</p>
+</section>
+
+<section id="mapa">
+  <h2>2. Mapa rápido do projeto</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Parte</th><th>Arquivo</th><th>O que observar</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Maestro</td><td><code>orion/assistente.py</code></td><td>Composição, autorização do dono e sessão</td></tr>
+        <tr><td>Contratos</td><td><code>orion/cerebro.py</code>, <code>habilidades/base.py</code>, <code>visao.py</code>, <code>reconhecedor.py</code></td><td>Classes abstratas e regras do jogo</td></tr>
+        <tr><td>Implementações</td><td><code>AgnesCerebro</code>, <code>GeminiCerebro</code>, <code>EcoCerebro</code></td><td>Herança e polimorfismo</td></tr>
+        <tr><td>Ações</td><td><code>habilidades/abrir.py</code>, <code>pesquisa.py</code>, <code>scripts.py</code></td><td>Habilidade executa algo real</td></tr>
+        <tr><td>Roteamento</td><td><code>orion/roteador.py</code></td><td>Chama a ação sem saber qual é</td></tr>
+        <tr><td>Interface</td><td><code>orion/interface.py</code></td><td>Observer, fila, reator, medidores</td></tr>
+        <tr><td>Montagem</td><td><code>main.py</code></td><td>Injeção de dependência</td></tr>
+        <tr><td>Provas</td><td><code>testes/teste_orion.py</code>, <code>testes/smoke_janela.py</code></td><td>Peças falsas e validação da janela</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="conceitos">
+  <h2>3. Conceitos de POO com exemplos do Orion</h2>
+
+  <div class="grid">
+    <div>
+      <h3>Abstração</h3>
+      <p>Contrato que diz <strong>o que</strong> existe, não como funciona. Exemplo: <code>Cerebro</code> exige <code>responder()</code>.</p>
+    </div>
+    <div>
+      <h3>Encapsulamento</h3>
+      <p>Cada classe protege seu estado interno. Exemplo: <code>BancoDePessoas</code> guarda pessoas e usa <code>Lock</code>.</p>
+    </div>
+    <div>
+      <h3>Herança</h3>
+      <p>Filha herda o contrato e implementa do jeito dela. Exemplo: os três cérebros herdam de <code>Cerebro</code>.</p>
+    </div>
+    <div>
+      <h3>Polimorfismo</h3>
+      <p>Mesmo método, comportamentos diferentes. Exemplo: <code>Roteador</code> chama <code>executar()</code> sem saber qual habilidade.</p>
+    </div>
+    <div>
+      <h3>Composição</h3>
+      <p>O <code>Assistente</code> TEM peças: ouvidos, boca, cérebro, visão, banco, roteador, memória.</p>
+    </div>
+    <div>
+      <h3>Injeção de dependência</h3>
+      <p><code>main.py</code> monta tudo. Nos testes, entram peças falsas, sem hardware real.</p>
+    </div>
+    <div>
+      <h3>Strategy</h3>
+      <p><code>ReconhecedorSenha</code> e <code>ReconhecedorAberto</code> resolvem “é o dono?” de formas trocáveis.</p>
+    </div>
+    <div>
+      <h3>Chain of Responsibility</h3>
+      <p><code>CerebroEmCascata</code> tenta Agnes, Gemini e Eco. Um cai, tenta o próximo.</p>
+    </div>
+    <div>
+      <h3>Observer</h3>
+      <p>A janela recebe eventos do assistente por fila e atualiza a tela sem travar.</p>
+    </div>
+    <div>
+      <h3>Factory</h3>
+      <p>Fábricas como <code>criar_cerebro</code>, <code>criar_boca</code> e <code>criar_visao</code> escolhem a implementação certa.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Trecho para explicar polimorfismo</h3>
+    <pre><code>class Roteador:
+    def responder(self, frase, historico):
+        ordem = tirar_o_chamado(frase)
+        for habilidade in self.__habilidades:
+            if habilidade.sabe_executar(ordem):
+                return habilidade.executar(ordem)
+        return self.__cerebro.responder(ordem, historico)</code></pre>
+    <p>Frase de defesa: “O roteador não precisa saber se a habilidade abre a calculadora, toca música ou cria script. Ele só conhece o contrato.”</p>
+  </div>
+</section>
+
+<section id="prompts">
+  <h2>4. Prompts prontos para o Gemini LM</h2>
+
+  <details open>
+    <summary>Prompt mestre: estudar o código colado</summary>
+    <div class="copy-row"><button type="button" data-copy="prompt-mestre">Copiar prompt</button></div>
+    <pre id="prompt-mestre"><code>Você é meu professor de Programação Orientada a Objetos. Vou te colar
+trechos do meu projeto Python chamado Orion. Quero que você:
+
+1. Explique cada trecho em linguagem simples, com analogia antes do
+   termo técnico.
+2. Aponte os conceitos de POO presentes: abstração, encapsulamento,
+   herança, polimorfismo, composição, injeção de dependência,
+   Strategy, Chain of Responsibility, Observer e Factory.
+3. Diga em qual arquivo/classe/método cada conceito aparece.
+4. Não invente código que eu não colei.
+5. No final, faça 10 perguntas de arguição e dê respostas curtas.
+
+Meu projeto é um assistente virtual que reconhece rostos, atende por voz,
+tem janela de texto, executa programas, pesquisa, cria scripts e só
+permite comandos do dono. Ele também mostra CPU, memória, botões de
+microfone/câmera e um símbolo animado.
+
+Não peça segredos.</code></pre>
+  </details>
+
+  <details>
+    <summary>Prompt: simular arguição do professor</summary>
+    <div class="copy-row"><button type="button" data-copy="prompt-arguicao">Copiar prompt</button></div>
+    <pre id="prompt-arguicao"><code>Aja como um professor de POO me fazendo arguição sobre o projeto Orion.
+Use o código que colei abaixo. Faça uma pergunta por vez, espere minha
+resposta e depois me dê uma versão mais correta da resposta, se necessário.
+
+Comece pela pergunta mais provável: explique como o Orion organiza as
+responsabilidades usando classes e contratos.</code></pre>
+  </details>
+
+  <details>
+    <summary>Prompt: transformar o estudo em slides ou cola</summary>
+    <div class="copy-row"><button type="button" data-copy="prompt-slides">Copiar prompt</button></div>
+    <pre id="prompt-slides"><code>Transforme a explicação do projeto Orion em 6 slides de 3 minutos.
+Cada slide deve ter: título, uma analogia do cotidiano, o nome técnico
+do conceito e o arquivo/classe onde ele aparece no projeto. Depois me dê
+5 perguntas que o professor pode fazer sobre cada slide.</code></pre>
+  </details>
+</section>
+
+<section id="arguicao">
+  <h2>5. Perguntas prováveis e resposta curta</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Pergunta</th><th>Resposta curta</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Qual a diferença entre abstração e encapsulamento?</td><td>Abstração é o contrato. Encapsulamento é proteger o estado interno.</td></tr>
+        <tr><td>Onde aparece polimorfismo?</td><td>No <code>Roteador</code>, ao chamar <code>executar()</code> de qualquer habilidade.</td></tr>
+        <tr><td>Como troca de cérebro sem quebrar?</td><td><code>CerebroEmCascata</code> tenta outro cérebro; todos seguem o mesmo contrato.</td></tr>
+        <tr><td>Como testa sem microfone e câmera?</td><td>Injeção de dependência com fakes nos testes.</td></tr>
+        <tr><td>Visitante pode executar comandos?</td><td>Não. A autorização nega por voz e na tela.</td></tr>
+        <tr><td>A câmera desliga de verdade?</td><td>Sim. <code>Camera.parar()</code> encerra thread e libera o dispositivo.</td></tr>
+        <tr><td>Onde estão CPU e memória?</td><td><code>MedidorRecurso</code> no painel direito da janela.</td></tr>
+        <tr><td>E o símbolo animado?</td><td><code>ReatorJarvis</code>, que reage a estado e áudio.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="demo">
+  <h2>6. Roteiro de demonstração</h2>
+  <ol>
+    <li>Apareça na câmera e confirme a saudação pelo nome.</li>
+    <li>Diga a frase configurada no <code>.env</code> para liberar comandos.</li>
+    <li>Peça a hora.</li>
+    <li>Peça para abrir um programa.</li>
+    <li>Peça uma pesquisa simples.</li>
+    <li>Peça um script pequeno.</li>
+    <li>Chame alguém: cumprimento pelo nome, conversa liberada, comando negado.</li>
+    <li>Aponte CPU, memória, botões e reator animado.</li>
+  </ol>
+</section>
+
+<section id="checklist">
+  <h2>7. Checklist final</h2>
+  <ul>
+    <li>Sei explicar abstração, encapsulamento, herança e polimorfismo.</li>
+    <li>Sei apontar Strategy, Factory, Observer e Chain of Responsibility.</li>
+    <li>Sei mostrar onde o dono é autenticado e onde o visitante é barrado.</li>
+    <li>Sei apontar CPU, memória, botões e símbolo animado.</li>
+    <li>Sei rodar testes unitários e o teste da janela.</li>
+    <li>Sei explicar por que a interface não trava.</li>
+  </ul>
+
+  <div class="warning">
+    <strong>Não faça:</strong> não cole senha, chave, conversas ou fotos de rosto no Gemini. Use apenas código e documentação.
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <p>Guia local do projeto Orion. Use junto de <code>EXPLICACAO_POO.md</code> e <code>CRITERIOS_ACEITE.md</code>.</p>
+</footer>
+
+</div>
+
+<script>
+  document.querySelectorAll("[data-copy]").forEach(function (botao) {
+    botao.addEventListener("click", async function () {
+      var alvo = document.getElementById(botao.getAttribute("data-copy"));
+      if (!alvo) return;
+      try {
+        await navigator.clipboard.writeText(alvo.innerText.trim());
+        var original = botao.innerText;
+        botao.innerText = "Copiado";
+        setTimeout(function () { botao.innerText = original; }, 1400);
+      } catch (erro) {
+        botao.innerText = "Copie manualmente";
+      }
+    });
+  });
+</script>
+</body>
+</html>

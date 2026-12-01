@@ -128,6 +128,13 @@ Memoria ──► sessão + diário conversas/AAAA-MM-DD.json (data, hora, falan
 | **Factory Method** | `criar_boca`, `criar_visao`, `criar_cerebro` | "A fábrica combina intenção com realidade." |
 | **Aberto/Fechado** | habilidade nova = classe nova, zero mudanças no núcleo | "Pra ensinar algo novo, não abro o maestro." |
 
+## Estudo e apresentação
+
+- `EXPLICACAO_POO.md` — roteiro de arguição conceitual.
+- `GUIA_ESTUDO_POO_GEMINI.md` — guia em Markdown com prompts para estudar.
+- `GUIA_ESTUDO_POO_GEMINI.html` — mesma guia no navegador, offline.
+- `CRITERIOS_ACEITE.md` — requisitos do professor com provas.
+
 ## Testes
 
 ```bash
