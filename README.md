@@ -71,6 +71,18 @@ Se a frase vier errada, o problema é transcrição; se vier certa e a ação
 estiver errada, o problema é compreensão. Quando ele não reconhece, o áudio
 é salvo em `conversas/debug_voz/ultimo_sem_reconhecimento.wav`.
 
+Para testar só a voz, sem janela nem cérebro:
+
+```bash
+python main.py --testar-voz --stt google
+```
+
+Para testar só a digitação dentro da janela:
+
+```bash
+python testes/smoke_janela.py
+```
+
 ## Memória (o Orion lembra entre sessões)
 
 Cada fala vai pro diário (`conversas/AAAA-MM-DD.json`) e pro índice de

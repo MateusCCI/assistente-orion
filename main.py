@@ -114,10 +114,79 @@ def montar_assistente(texto: bool, sem_voz: bool, eco: bool, aberto: bool,
     )
 
 
+def testar_voz(args) -> None:
+    """Testa só o pipeline de voz, sem câmera, cérebro ou janela."""
+    import time
+
+    from orion.ouvidos_v2 import OuvidosV2
+
+    print("\n=== TESTE DE VOZ DO ORION ===")
+    print("Fale uma frase curta em português e pause 1 segundo no final.")
+    input("Pressione ENTER quando estiver pronto... ")
+
+    ouvidos = OuvidosV2(
+        modo_texto=False,
+        vad_backend=args.vad,
+        stt_backend=args.stt,
+    )
+    reconhecidas: list[str] = []
+    parciais: list[str] = []
+    estados: list[str] = []
+
+    def ao_estado(estado: str) -> None:
+        estados.append(estado)
+        print(f"[ESTADO] {estado}", flush=True)
+
+    def ao_parcial(texto: str) -> None:
+        parciais.append(texto)
+        print(f"[PARCIAL] {texto}", flush=True)
+
+    def ao_frase(texto: str) -> None:
+        reconhecidas.append(texto)
+        print(f"[FRASE RECONHECIDA] {texto}", flush=True)
+
+    ligou = ouvidos.iniciar_continuo(
+        ao_nivel=lambda _nivel: None,
+        ao_frase=ao_frase,
+        ao_estado=ao_estado,
+        ao_parcial=ao_parcial,
+    )
+    if not ligou:
+        print("FALHA: o microfone não abriu. Teste outro dispositivo/entrada de som.")
+        ouvidos.encerrar()
+        return
+
+    fim = time.time() + 25
+    while time.time() < fim and not reconhecidas:
+        time.sleep(0.1)
+
+    ouvidos.encerrar()
+
+    if reconhecidas:
+        print("\nRESULTADO: voz reconhecida. O pipeline de áudio está funcionando.")
+        if parciais:
+            print("Parciais vistos:", parciais[-3:])
+        return
+
+    print("\nRESULTADO: nenhuma frase reconhecida.")
+    print("Estados vistos:", estados[-6:])
+    if "sem_reconhecimento" in estados:
+        print("Diagnóstico: o áudio chegou, mas o transcritor devolveu vazio.")
+        print("Tente: python main.py --testar-voz --stt google")
+    elif "erro_transcricao" in estados:
+        print("Diagnóstico: o transcritor falhou.")
+        print("Tente: python main.py --testar-voz --stt google")
+    else:
+        print("Diagnóstico: o detector de fala não fechou uma frase.")
+        print("Tente: python main.py --testar-voz --vad simple")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Orion -- assistente de voz orientado a objetos"
     )
+    parser.add_argument("--testar-voz", action="store_true",
+                        help="testa só microfone/VAD/STT e sai")
     parser.add_argument("--texto", action="store_true", help="digita em vez de falar")
     parser.add_argument("--sem-voz", action="store_true", help="responde so por escrito")
     parser.add_argument("--eco", action="store_true", help="cerebro offline (sem LLM)")
@@ -128,10 +197,14 @@ def main() -> None:
                         help="detector de fala (padrao: auto)")
     parser.add_argument("--stt", default="auto",
                         choices=["auto", "vosk", "google", "faster-whisper"],
-                        help="motor de transcricao (padrao: auto = vosk)")
+                        help="motor de transcricao (padrao: auto = cascata)")
     parser.add_argument("--wake", default="auto", choices=["auto", "porcupine"],
                         help="wake word (precisa de PORCUPINE_ACCESS_KEY)")
     args = parser.parse_args()
+
+    if args.testar_voz:
+        testar_voz(args)
+        return
 
     orion = montar_assistente(
         args.texto, args.sem_voz, args.eco, args.aberto,

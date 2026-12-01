@@ -106,6 +106,9 @@ As vozes roboticas (espeak-ng e Google TTS) foram removidas em 30/11.
 7) Testes
 ---------
 .venv/bin/python -m unittest discover -s testes -t .
+Para testar só a voz no terminal:
+.venv/bin/python main.py --testar-voz --stt google
+Para testar a digitação dentro da janela:
 .venv/bin/python testes/smoke_janela.py
 
 7.1) Véspera da apresentação
