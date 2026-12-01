@@ -26,6 +26,9 @@ vozes/
 
 # Exportações de sessão do agente (JSON grande, não é código do Orion)
 sessions/
+# Exportação de sessão na raiz: histórico da conversa de build,
+# contém um segredo printado — fica só na máquina do dono (2026-12-01)
+assistente-virtual-tipo-jarvis-em-poo.json
 
 # --- separacao de repositorios (2026-10-30) ---
 node_modules/
