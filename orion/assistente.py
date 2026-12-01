@@ -14,7 +14,7 @@ from .memoria import Memoria
 from .ouvidos import Ouvidos
 from .reconhecedor import ReconhecedorDono
 from .roteador import Roteador
-from .visao import Visao, VisaoCega
+from .visao import Visao, VisaoCega, criar_visao
 
 DESPEDIDAS = {
     "tchau", "tchau orion", "até logo", "ate logo", "até mais", "ate mais",
@@ -46,6 +46,7 @@ class Assistente:
         visao: Visao,
         banco: BancoDePessoas,
         nome_do_dono: str,
+        fabrica_visao=None,
     ):
         self.__ouvidos = ouvidos
         self.__boca = boca
@@ -56,7 +57,11 @@ class Assistente:
         self.__visao = visao
         self.__visao_real = visao
         self.__visao_ativa = not isinstance(visao, VisaoCega)
+        self.__tem_camera = not isinstance(visao, VisaoCega)
         self.__banco = banco
+        # Fábrica permite religar a câmera sem abrir duas vezes. Nos
+        # testes, ela devolve uma visão falsa — injeção de dependência.
+        self.__fabrica_visao = fabrica_visao or (lambda: criar_visao(self.__banco))
         self.__dono = nome_do_dono
         self.__observadores: list[ObservadorDoOrion] = []
         self.__quem: str | None = None
@@ -100,22 +105,62 @@ class Assistente:
         return self.__visao_ativa
 
     @property
+    def microfone_ligado(self) -> bool:
+        """O hardware do microfone está aceitando áudio?"""
+        return bool(getattr(self.__ouvidos, "ligado", False))
+
+    @property
+    def captura_continua(self) -> bool:
+        """A captura contínua está rodando de verdade?"""
+        return bool(getattr(self.__ouvidos, "continuo_ativo", False))
+
+    @property
     def tem_camera(self) -> bool:
-        return not isinstance(self.__visao_real, VisaoCega)
+        return self.__tem_camera
 
     def alternar_camera(self) -> bool:
-        """Botão da janela: liga/desliga a visão (a câmera continua
-        viva lá trás; só paramos de OLHAR — religar é instantâneo)."""
-        if not self.tem_camera:
+        """Botão da janela: liga/desliga a captura da câmera.
+
+        Desligar agora SOLTA a webcam de verdade (`Camera.parar()`), não
+        é só esconder a imagem. Ligar pede uma nova captura à fábrica.
+        """
+        if not self.__tem_camera:
+            self.__emitir("camera", ligada=False)
             return False
-        self.__visao_ativa = not self.__visao_ativa
-        self.__visao = self.__visao_real if self.__visao_ativa else VisaoCega()
-        if not self.__visao_ativa:
+
+        if self.__visao_ativa:
+            # Desligar: para o hardware e zera a autorização visual.
+            self.__visao_ativa = False
+            encerrar = getattr(self.__visao_real, "encerrar", None)
+            if callable(encerrar):
+                try:
+                    encerrar()
+                except Exception:
+                    pass
+            self.__visao_real = None
+            self.__visao = VisaoCega()
             self.__quem = None
             self.__liberado = False
+            self.__login_por_senha = False
             self.__aguardando_nome = False
-        self.__emitir("camera", ligada=self.__visao_ativa)
-        return self.__visao_ativa
+            self.__emitir("camera", ligada=False)
+            return False
+
+        # Ligar: criador entrega uma visão nova (ou a cega se não houver câmera).
+        nova = self.__fabrica_visao()
+        if isinstance(nova, VisaoCega):
+            self.__tem_camera = False
+            self.__visao_ativa = False
+            self.__visao = VisaoCega()
+            self.__visao_real = None
+            self.__emitir("camera", ligada=False)
+            return False
+        self.__tem_camera = True
+        self.__visao_ativa = True
+        self.__visao_real = nova
+        self.__visao = nova
+        self.__emitir("camera", ligada=True)
+        return True
 
     def alternar_microfone(self) -> bool:
         ligado = self.__ouvidos.alternar()
@@ -223,13 +268,27 @@ class Assistente:
         if identidade in ("ninguem", "sem_visao"):
             self.__vista = None
             self.__aguardando_nome = False
+            # Sem login ativo, a pessoa some da autorização (mas a sessão
+            # do dono liberada por senha NÃO é derrubada por cadeira vazia).
+            if not self.__liberado:
+                self.__quem = None
             self.__emitir("presenca", quem=None)
             return
         if identidade == self.__quem:
             return
         self.__vista = identidade
         self.__aguardando_nome = False
+        pessoa_anterior = self.__quem
         self.__quem = identidade
+        # Troca de pessoa na frente da câmera: um visitante NÃO herda
+        # uma sessão liberada pelo dono.
+        if (
+            self.__liberado
+            and not self.__banco.eh_dono(identidade)
+            and (pessoa_anterior is None or self.__banco.eh_dono(pessoa_anterior))
+        ):
+            self.__liberado = False
+            self.__login_por_senha = False
         self.__emitir("presenca", quem=identidade)
         if self.__banco.eh_dono(identidade):
             # Dono na frente: só avisa (não destrava automaticamente)
@@ -391,7 +450,7 @@ class Assistente:
         self.__encerrado = True
         # Solta a câmera ANTES de salvar: a thread de captura presa
         # dentro do OpenCV fazia o Python abortar ao fechar a janela.
-        encerrar_visao = getattr(self.__visao, "encerrar", None)
+        encerrar_visao = getattr(self.__visao_real or self.__visao, "encerrar", None)
         if callable(encerrar_visao):
             try:
                 encerrar_visao()

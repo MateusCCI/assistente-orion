@@ -4,9 +4,15 @@ Front-end puro (Tkinter) — o Assistente roda em threads e comunica
 por fila de eventos (Observer). Regra de ouro: só a thread da UI
 mexe em widgets. A UI nunca congela.
 
-Design: dark theme cinematográfico, arc reactor animado,
-visualizador de áudio em tempo real, glassmorphism sutil,
-tipografia monoespaçada técnica, paleta ciano/âmbar.
+Organização visual (o professor enxerga os requisitos em 3 segundos):
+- cabeçalho com identidade, hora e estado do sistema;
+- painel esquerdo: reator animado + nível de microfone + quem está
+  na câmera + prévia ao vivo;
+- painel direito: medidores obrigatórios de CPU e memória, botões
+  de microfone/câmera, conversa e campo de texto.
+
+As classes pequenas aqui são exemplos de ENCAPSULAMENTO: cada uma
+guarda seu próprio estado e só expõe o que a janela precisa saber.
 """
 import math
 import queue
@@ -24,37 +30,38 @@ from .boca import criar_boca, listar_vozes_disponiveis
 from .config import NOME_DO_DONO
 
 # ═══════════════════════════════════════════════════════════════
-# DESIGN TOKENS — Paleta JARVIS (OKLCH-inspired, dark mode)
+# DESIGN TOKENS — HUD escuro, alto contraste, acento ciano
 # ═══════════════════════════════════════════════════════════════
 
-# Base surfaces
-BG_DEEP       = "#030712"   # near-black canvas
-BG_CARD       = "#0b1324"   # elevated cards
-BG_GLASS      = "#0f1b2e"   # glassmorphism base
-BG_INPUT      = "#0e1a2d"   # input fields
+# Superfícies (do mais fundo ao mais elevado)
+BG_DEEP       = "#060a12"   # fundo geral
+BG_PANEL      = "#0b121d"   # painéis
+BG_CARD       = "#0f1927"   # cartões elevados
+BG_INPUT      = "#111e2e"   # campos e botões
+BG_CANVAS     = "#080f19"   # áreas desenhadas
 
-# Borders & dividers
-BORDER_DIM    = "#1a2a44"   # subtle borders
-BORDER_GLOW   = "#1e3a5f"   # glow borders
+# Bordas
+BORDER_DIM    = "#203146"
+BORDER_GLOW   = "#28506b"
 
-# Text hierarchy
-TEXT_PRIMARY  = "#e8f1fb"   # main text
-TEXT_SECOND   = "#8ba4c8"   # secondary / labels
-TEXT_MUTED    = "#5a7a9e"   # muted / disabled
-TEXT_DIM      = "#3d5a7f"   # very subtle
+# Texto — variações da mesma família de azul (não cinza puro)
+TEXT_PRIMARY  = "#e8f1fb"
+TEXT_SECOND   = "#a9b8ca"
+TEXT_MUTED    = "#8295ab"
+TEXT_DIM      = "#71839a"
 
-# Accent system (cyan → blue → amber)
-ACCENT_CYAN   = "#00d4ff"   # primary brand
-ACCENT_BLUE   = "#3b82f6"   # secondary brand
-ACCENT_AMBER  = "#fbbf24"   # speaking / active
-ACCENT_EMERALD= "#10b981"   # success / online
-ACCENT_RED    = "#ef4444"   # error / locked
-ACCENT_VIOLET = "#a855f7"   # thinking / AI
+# Acento e estados
+ACCENT_CYAN   = "#43d9e8"
+ACCENT_BLUE   = "#6e9eff"
+ACCENT_AMBER  = "#f2b84b"
+ACCENT_EMERALD= "#46d69a"
+ACCENT_RED    = "#ff6b7a"
+ACCENT_VIOLET = "#b99af7"
 
-# Semantic aliases
+# Compatibilidade com o restante do projeto/experimentos antigos
 COR_FUNDO     = BG_DEEP
 COR_CARD      = BG_CARD
-COR_VIDRO     = BG_GLASS
+COR_VIDRO     = BG_CARD
 COR_INPUT     = BG_INPUT
 COR_BORDA     = BORDER_DIM
 COR_BORDA_BRILHO = BORDER_GLOW
@@ -68,663 +75,767 @@ COR_OK        = ACCENT_EMERALD
 COR_BLOQUEIO  = ACCENT_RED
 COR_APAGADO   = TEXT_DIM
 
-# VOZES será preenchido dinamicamente em __init__ com listar_vozes_disponiveis()
+# VOZES é preenchido em Runtime (a boca descobre o que existe).
 VOZES = []
+
+DICA_ENTRADA = "Digite um comando ou pergunta para o Orion"
 
 # ═══════════════════════════════════════════════════════════════
 # UTILITÁRIOS DE DESENHO
 # ═══════════════════════════════════════════════════════════════
 
+
 def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
     h = hex_color.lstrip("#")
-    return tuple(int(h[i:i+2], 16) for i in (0, 2, 4))
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
 
 def _rgb_to_hex(r: int, g: int, b: int) -> str:
     return f"#{r:02x}{g:02x}{b:02x}"
 
+
 def _lerp_color(c1: str, c2: str, t: float) -> str:
+    """Mistura duas cores: t=0 fica na primeira, t=1 na segunda."""
+    t = max(0.0, min(1.0, t))
     r1, g1, b1 = _hex_to_rgb(c1)
     r2, g2, b2 = _hex_to_rgb(c2)
-    r = int(r1 + (r2 - r1) * t)
-    g = int(g1 + (g2 - g1) * t)
-    b = int(b1 + (b2 - b1) * t)
-    return _rgb_to_hex(r, g, b)
+    return _rgb_to_hex(
+        int(r1 + (r2 - r1) * t),
+        int(g1 + (g2 - g1) * t),
+        int(b1 + (b2 - b1) * t),
+    )
+
 
 def _draw_glow_arc(canvas: tk.Canvas, cx: int, cy: int, radius: int,
                    start: float, extent: float, color: str,
-                   width: int = 2, glow_width: int = 8, glow_alpha: float = 0.3):
-    """Desenha arco com glow externo (simulado via múltiplos arcos)."""
-    # glow layers
+                   width: int = 2, glow_width: int = 4):
+    """Arco com brilho suave, desenhado em camadas."""
     for i in range(glow_width, 0, -1):
-        alpha = glow_alpha * (i / glow_width) * 0.5
-        glow_color = _lerp_color(BG_DEEP, color, alpha)
+        glow_color = _lerp_color(BG_CANVAS, color, 0.10 * (i / glow_width))
         canvas.create_arc(
             cx - radius - i, cy - radius - i,
             cx + radius + i, cy + radius + i,
             start=start, extent=extent,
-            style="arc", outline=glow_color, width=1
+            style="arc", outline=glow_color, width=1,
         )
-    # arco principal
     canvas.create_arc(
         cx - radius, cy - radius, cx + radius, cy + radius,
-        start=start, extent=extent, style="arc", outline=color, width=width
+        start=start, extent=extent,
+        style="arc", outline=color, width=width,
     )
 
-def _draw_glow_circle(canvas: tk.Canvas, cx: int, cy: int, radius: int,
-                       fill: str, glow_color: str | None = None,
-                       glow_radius: int = 0):
-    """Círculo com glow opcional."""
-    if glow_color and glow_radius > 0:
-        for i in range(glow_radius, 0, -1):
-            alpha = 0.15 * (i / glow_radius)
-            gcolor = _lerp_color(BG_DEEP, glow_color, alpha)
-            canvas.create_oval(
-                cx - radius - i, cy - radius - i,
-                cx + radius + i, cy + radius + i,
-                fill="", outline=gcolor, width=1
-            )
-    canvas.create_oval(
-        cx - radius, cy - radius, cx + radius, cy + radius,
-        fill=fill, outline=""
+
+def _escolher_fonte(raiz: tk.Tk) -> tuple[str, str]:
+    """Usa o que existir na máquina — sem instalar pacote novo."""
+    familias = set(tkfont.families(raiz))
+    sem_serifa = next(
+        (f for f in ("Inter", "IBM Plex Sans", "Ubuntu", "DejaVu Sans")
+         if f in familias),
+        "TkDefaultFont",
     )
+    mono = next(
+        (f for f in ("JetBrains Mono", "Fira Code", "DejaVu Sans Mono")
+         if f in familias),
+        "TkFixedFont",
+    )
+    return sem_serifa, mono
+
+# ═══════════════════════════════════════════════════════════════
+# PEÇAS DE INTERFACE (POO na própria vitrine)
+# ═══════════════════════════════════════════════════════════════
+
+
+class MedidorRecurso:
+    """Um medidor de CPU/memória com título, número e barra.
+
+    Encapsula o estado atual (valor/cor) e sabe se redesenhar sozinho
+    quando a janela muda de tamanho.
+    """
+
+    def __init__(self, pai: tk.Widget, titulo: str, cor: str, fontes: dict):
+        self.__valor = 0.0
+        self.__cor = cor
+        self.__barra_largura = 0
+        self.__barra_altura = 8
+
+        self.__moldura = tk.Frame(
+            pai, bg=BG_CARD, highlightbackground=BORDER_DIM,
+            highlightthickness=1, bd=0,
+        )
+        self.__moldura.columnconfigure(0, weight=1)
+
+        self.__rotulo_titulo = tk.Label(
+            self.__moldura, text=titulo, font=fontes["etiqueta"],
+            fg=TEXT_MUTED, bg=BG_CARD, anchor="w",
+        )
+        self.__rotulo_titulo.grid(row=0, column=0, sticky="w",
+                                  padx=(14, 8), pady=(12, 0))
+
+        self.__rotulo_valor = tk.Label(
+            self.__moldura, text="0%", font=fontes["metrica"],
+            fg=TEXT_SECOND, bg=BG_CARD, anchor="e",
+        )
+        self.__rotulo_valor.grid(row=0, column=1, sticky="e",
+                                 padx=(0, 14), pady=(12, 0))
+
+        self.__barra = tk.Canvas(
+            self.__moldura, height=self.__barra_altura, bg=BG_CANVAS,
+            highlightthickness=0, bd=0,
+        )
+        self.__barra.grid(row=1, column=0, columnspan=2, sticky="ew",
+                          padx=14, pady=(6, 14))
+        self.__barra.bind("<Configure>", lambda _e: self.__desenhar())
+
+    def lugar(self, linha: int, coluna: int, **opcoes) -> None:
+        """Coloca o medidor no grid do painel de telemetria."""
+        self.__moldura.grid(row=linha, column=coluna, sticky="nsew", **opcoes)
+
+    @property
+    def valor(self) -> float:
+        return self.__valor
+
+    def atualizar(self, valor: float) -> None:
+        """Atualiza o número e a cor da barra (verde → âmbar → vermelho)."""
+        self.__valor = max(0.0, min(100.0, valor))
+        self.__rotulo_valor.config(text=f"{self.__valor:.0f}%")
+        self.__desenhar()
+
+    def __desenhar(self) -> None:
+        largura = self.__barra.winfo_width()
+        self.__barra_largura = largura
+        if largura <= 1:
+            return
+        if self.__valor >= 85:
+            cor = ACCENT_RED
+        elif self.__valor >= 65:
+            cor = ACCENT_AMBER
+        else:
+            cor = self.__cor
+        self.__rotulo_valor.config(fg=TEXT_PRIMARY)
+        self.__barra.delete("all")
+        altura = self.__barra_altura
+        self.__barra.create_rectangle(0, 0, largura, altura,
+                                      fill=BG_INPUT, outline="")
+        preenchido = max(2, int(largura * self.__valor / 100))
+        self.__barra.create_rectangle(0, 0, preenchido, altura,
+                                      fill=cor, outline="")
+        self.__barra.create_rectangle(preenchido - 2, 0, preenchido, altura,
+                                      fill=TEXT_PRIMARY, outline="")
+
+
+class ReatorJarvis:
+    """O símbolo do assistente: anéis girando conforme o estado.
+
+    Ele lê o nível do microfone e o estado atual para escolher cor e
+    velocidade — animação aqui é INFORMAÇÃO, não enfeite.
+    """
+
+    def __init__(self, canvas: tk.Canvas, fonte_mono: str):
+        self.__canvas = canvas
+        self.__fonte_mono = fonte_mono
+        self.__angulo = 12.0
+        self.__angulo_onda = 0.0
+        self.__historico = [0.0] * 48
+
+    @property
+    def angulo(self) -> float:
+        """Exposto só para provar no teste que ele está animando."""
+        return self.__angulo
+
+    def desenhar(self, estado: str, nivel: float, travado: bool) -> tuple[str, str]:
+        """Desenha um quadro e devolve (texto do estado, cor)."""
+        self.__historico.pop(0)
+        self.__historico.append(nivel)
+
+        if estado == "pensando":
+            texto, cor, velocidade = "PROCESSANDO", ACCENT_VIOLET, 3.4
+        elif estado == "falando":
+            texto, cor, velocidade = "RESPONDENDO", ACCENT_CYAN, 2.2
+        elif nivel > 0.04:
+            texto, cor, velocidade = "OUVINDO", ACCENT_AMBER, 4.6
+        elif travado:
+            texto, cor, velocidade = "BLOQUEADO", ACCENT_RED, 0.8
+        else:
+            texto, cor, velocidade = "EM ESPERA", ACCENT_CYAN, 1.2
+
+        self.__angulo = (self.__angulo + velocidade) % 360
+        self.__angulo_onda = (self.__angulo_onda + 2.2) % 360
+
+        c = self.__canvas
+        largura = max(1, c.winfo_width())
+        altura = max(1, c.winfo_height())
+        c.delete("all")
+        cx, cy = largura / 2, altura / 2
+        raio = max(66, min(largura * 0.32, altura * 0.34, 126))
+
+        # Malha discreta: dá leitura de "painel técnico" sem poluir.
+        for raio_anel in (0.58, 0.82, 1.0):
+            r = raio * raio_anel
+            c.create_oval(cx - r, cy - r, cx + r, cy + r,
+                          outline=_lerp_color(BG_CANVAS, ACCENT_CYAN, 0.10),
+                          width=1)
+
+        # Três arcos em velocidades diferentes é o que o cérebro lê como vida.
+        _draw_glow_arc(c, cx, cy, int(raio), self.__angulo, 72, cor, 3, 6)
+        _draw_glow_arc(c, cx, cy, int(raio * 0.86), self.__angulo + 130, 48, cor, 2, 4)
+        _draw_glow_arc(c, cx, cy, int(raio * 0.72), self.__angulo + 250, 34, cor, 2, 4)
+
+        # Onda circular em volta do reator, reagindo ao microfone.
+        for i, valor in enumerate(self.__historico):
+            angulo = (i / len(self.__historico)) * 2 * math.pi
+            altura_barra = max(3, valor * 30 + 3)
+            r_interno = raio + 10
+            r_externo = r_interno + altura_barra
+            x1 = cx + r_interno * math.cos(angulo)
+            y1 = cy + r_interno * math.sin(angulo)
+            x2 = cx + r_externo * math.cos(angulo)
+            y2 = cy + r_externo * math.sin(angulo)
+            if valor > 0.18:
+                cor_barra = ACCENT_AMBER
+            else:
+                cor_barra = _lerp_color(BG_CANVAS, ACCENT_CYAN, 0.55)
+            c.create_line(x1, y1, x2, y2, fill=cor_barra, width=2,
+                          capstyle="round")
+
+        # Núcleo pulsante.
+        raio_nucleo = int(
+            22 + nivel * 18 + 3 * math.sin(time.time() * 5)
+            if estado != "dormindo" else 18 + nivel * 12
+        )
+        raio_nucleo = max(12, raio_nucleo)
+        for i in range(10, 0, -1):
+            c.create_oval(cx - raio_nucleo - i, cy - raio_nucleo - i,
+                          cx + raio_nucleo + i, cy + raio_nucleo + i,
+                          outline=_lerp_color(BG_CANVAS, cor, 0.16 * (i / 10)),
+                          width=1)
+        c.create_oval(cx - raio_nucleo, cy - raio_nucleo,
+                      cx + raio_nucleo, cy + raio_nucleo,
+                      fill=_lerp_color(BG_CANVAS, cor, 0.92), outline="")
+        c.create_text(cx, cy, text="ORION", fill=BG_CANVAS,
+                      font=(self.__fonte_mono, 9, "bold"))
+        return texto, cor
+
 
 # ═══════════════════════════════════════════════════════════════
 # INTERFACE PRINCIPAL
 # ═══════════════════════════════════════════════════════════════
 
+
 class InterfaceOrion(ObservadorDoOrion):
-    """Janela JARVIS: reator arc, visualizador de áudio, câmera, logs."""
+    """Janela JARVIS: recebe eventos do Assistente e mostra tudo."""
 
     def __init__(self, orion: Assistente):
         self.__orion = orion
         self.__fila: queue.Queue = queue.Queue()
-        self.__estado = "dormindo"          # dormindo | pensando | falando | ouvindo
-        self.__angulo = 0.0
-        self.__angulo_ondas = 0.0
-        self.__voz_atual = 0
-        self.__foto_camera = None
+        self.__estado = "dormindo"
+        self.__travado = False
+        self.__mic_ligado = True
+        self.__camera_ligada = bool(orion.visao_ativa)
+        self.__tem_camera = bool(orion.tem_camera)
         self.__nivel_mic = 0.0
         self.__nivel_mic_suave = 0.0
         self.__mic_pico = 0.0
-        self.__historico_niveis = [0.0] * 64
-        self.__particulas = []
-        self.__tempo_particula = 0
+        self.__foto_camera = None
+        self.__quadro_camera = 0
         self.__verificando_presenca = False
-        self.__quem_na_frente = None
+        self.__encerrando = False
+        self.__placeholder_ativo = False
 
-        # Janela raiz
         self.__raiz = tk.Tk()
         self.__raiz.title(f"ORION — {NOME_DO_DONO}")
         self.__raiz.configure(bg=BG_DEEP)
-        self.__raiz.geometry("1280x720")
-        self.__raiz.minsize(1024, 640)
+
+        # Tamanho que cabe na tela do professor (sem cortar em 1366x768).
+        tela_l = self.__raiz.winfo_screenwidth()
+        tela_a = self.__raiz.winfo_screenheight()
+        largura = min(1440, max(1024, tela_l - 80))
+        altura = min(920, max(660, tela_a - 80))
+        pos_x = max(0, (tela_l - largura) // 2)
+        pos_y = max(0, (tela_a - altura) // 2)
+        self.__raiz.geometry(f"{largura}x{altura}+{pos_x}+{pos_y}")
+        self.__raiz.minsize(1024, 660)
         self.__raiz.protocol("WM_DELETE_WINDOW", self.fechar)
 
-        # Configurar grid raiz
-        self.__raiz.columnconfigure(0, weight=0, minsize=420)  # painel esquerdo (reator)
-        self.__raiz.columnconfigure(1, weight=1)                # painel direito (conteúdo)
-        self.__raiz.rowconfigure(0, weight=1)
+        self.__raiz.columnconfigure(0, minsize=372)
+        self.__raiz.columnconfigure(1, weight=1)
+        self.__raiz.rowconfigure(1, weight=1)
 
-        # Fontes
-        self.__font_display = tkfont.Font(family="JetBrains Mono", size=28, weight="bold")
-        self.__font_title   = tkfont.Font(family="JetBrains Mono", size=14, weight="bold")
-        self.__font_body    = tkfont.Font(family="JetBrains Mono", size=11)
-        self.__font_small   = tkfont.Font(family="JetBrains Mono", size=9)
-        self.__font_mono    = tkfont.Font(family="JetBrains Mono", size=10)
-        self.__font_status  = tkfont.Font(family="JetBrains Mono", size=8)
+        # Fontes: sans para texto, mono só para números e código.
+        self.__fonte_sans, self.__fonte_mono = _escolher_fonte(self.__raiz)
+        self.__fontes = {
+            "titulo": (self.__fonte_sans, 22, "bold"),
+            "display": (self.__fonte_sans, 20, "bold"),
+            "corpo": (self.__fonte_sans, 11),
+            "corpo_forte": (self.__fonte_sans, 11, "bold"),
+            "etiqueta": (self.__fonte_sans, 9, "bold"),
+            "metrica": (self.__fonte_mono, 20, "bold"),
+            "mono": (self.__fonte_mono, 10),
+            "pequena": (self.__fonte_sans, 9),
+        }
 
-        # Carregar vozes disponíveis dinamicamente
+        # Vozes disponíveis (Edge/Piper/silenciosa) aparecem no seletor.
         global VOZES
         vozes_dict = listar_vozes_disponiveis()
         VOZES = []
         for categoria, vozes in vozes_dict.items():
             if isinstance(vozes, dict):
-                for key, desc in vozes.items():
-                    VOZES.append((desc, key))
+                for chave, descricao in vozes.items():
+                    VOZES.append((descricao, chave))
             else:
                 VOZES.append((vozes, categoria))
-        
-        # Montar UI
-        self.__montar_layout()
+
+        self.__montar_topo()
+        self.__montar_painel_nucleo()
+        self.__montar_painel_conversa()
+
         orion.adicionar_observador(self)
 
-        # Timers
-        self.__raiz.after(16, self.__loop_animacao)      # ~60fps
-        self.__raiz.after(1000, self.__atualizar_sistema)
-        self.__raiz.after(2000, self.__verificar_presenca)
+        # Timers: 30 fps para animação (leve), 1s para CPU/memória.
+        self.__raiz.after(33, self.__loop_animacao)
+        self.__raiz.after(250, self.__atualizar_sistema)
+        self.__raiz.after(1000, self.__verificar_presenca)
         self.__raiz.after(50, self.__consumir_fila)
 
-    # ══════════════════════════════════════════════════════════════
+    # ═══════════════════════════════════════════════
     # LAYOUT
-    # ══════════════════════════════════════════════════════════════
+    # ═══════════════════════════════════════════════
 
-    def __montar_layout(self) -> None:
-        # ══ PAINEL ESQUERDO — REATOR ARC ══
-        self.__painel_esq = tk.Frame(self.__raiz, bg=BG_DEEP, width=420)
-        self.__painel_esq.grid(row=0, column=0, sticky="ns", padx=0, pady=0)
-        self.__painel_esq.grid_propagate(False)
-        self.__painel_esq.columnconfigure(0, weight=1)
-        self.__painel_esq.rowconfigure(0, weight=1)
+    def __montar_topo(self) -> None:
+        topo = tk.Frame(self.__raiz, bg=BG_DEEP, height=86)
+        topo.grid(row=0, column=0, columnspan=2, sticky="ew",
+                  padx=24, pady=(18, 0))
+        topo.columnconfigure(1, weight=1)
 
-        # Canvas do reator (ocupa todo painel esquerdo)
-        self.__canvas_reator = tk.Canvas(
-            self.__painel_esq, width=420, height=720,
-            bg=BG_DEEP, highlightthickness=0, bd=0
+        # Marca desenhada (não emoji): um núcleo dentro de um hexágono.
+        logo = tk.Canvas(topo, width=44, height=44, bg=BG_DEEP,
+                         highlightthickness=0, bd=0)
+        logo.grid(row=0, rowspan=2, column=0, padx=(0, 12))
+        self.__desenhar_logo(logo)
+
+        textos = tk.Frame(topo, bg=BG_DEEP)
+        textos.grid(row=0, rowspan=2, column=1, sticky="w")
+        tk.Label(textos, text="ORION", font=self.__fontes["titulo"],
+                 fg=TEXT_PRIMARY, bg=BG_DEEP, anchor="w").pack(fill="x")
+        tk.Label(textos, text="Assistente virtual · visão · voz · comandos protegidos",
+                 font=self.__fontes["pequena"], fg=TEXT_SECOND,
+                 bg=BG_DEEP, anchor="w").pack(fill="x")
+
+        relogio = tk.Frame(topo, bg=BG_DEEP)
+        relogio.grid(row=0, rowspan=2, column=2, sticky="e")
+        self.__label_online = tk.Label(
+            relogio, text="SISTEMA OPERACIONAL", font=self.__fontes["etiqueta"],
+            fg=ACCENT_EMERALD, bg=BG_DEEP,
         )
-        self.__canvas_reator.grid(row=0, column=0, sticky="nsew")
-
-        # Overlay de status no topo do reator
-        self.__overlay_status = tk.Frame(self.__painel_esq, bg="", height=96)
-        self.__overlay_status.place(x=0, y=0, relwidth=1, height=96)
-        self.__overlay_status.columnconfigure(0, weight=1)
-        self.__overlay_status.columnconfigure(1, weight=0)
-
-        self.__label_nome = tk.Label(
-            self.__overlay_status, text="ORION", font=self.__font_display,
-            fg=ACCENT_CYAN, bg=BG_DEEP
-        )
-        self.__label_nome.grid(row=0, column=0, padx=24, pady=(14, 0), sticky="w")
-
-        self.__label_estado = tk.Label(
-            self.__overlay_status, text="STANDBY", font=self.__font_status,
-            fg=TEXT_MUTED, bg=BG_DEEP
-        )
-        self.__label_estado.grid(row=0, column=1, padx=24, pady=(20, 0), sticky="e")
-
-        # Relógio do HUD: dá a leitura de "sistema operando" na hora.
+        self.__label_online.pack(fill="x", anchor="e")
         self.__label_relogio = tk.Label(
-            self.__overlay_status, text="--:--:--", font=self.__font_small,
-            fg=TEXT_SECOND, bg=BG_DEEP
+            relogio, text="--:--:--", font=self.__fontes["metrica"],
+            fg=TEXT_PRIMARY, bg=BG_DEEP,
         )
-        self.__label_relogio.grid(row=1, column=0, padx=24, pady=(0, 8), sticky="w")
-
+        self.__label_relogio.pack(fill="x", anchor="e")
         self.__label_data = tk.Label(
-            self.__overlay_status, text="", font=self.__font_status,
-            fg=TEXT_DIM, bg=BG_DEEP
+            relogio, text="", font=self.__fontes["pequena"],
+            fg=TEXT_MUTED, bg=BG_DEEP,
         )
-        self.__label_data.grid(row=1, column=1, padx=24, pady=(0, 8), sticky="e")
+        self.__label_data.pack(fill="x", anchor="e")
 
-        # Indicador de microfone no rodapé do reator
-        self.__overlay_mic = tk.Frame(self.__painel_esq, bg="", height=80)
-        self.__overlay_mic.place(x=0, rely=1.0, anchor="sw", relwidth=1, y=0, height=80)
-        self.__overlay_mic.columnconfigure(0, weight=1)
+    def __desenhar_logo(self, canvas: tk.Canvas) -> None:
+        """Hexágono técnico com núcleo: o ícone do HUD."""
+        cx, cy, r = 22, 22, 18
+        pontos: list[float] = []
+        for angulo in range(0, 360, 60):
+            rad = math.radians(angulo)
+            pontos.extend((cx + r * math.cos(rad), cy + r * math.sin(rad)))
+        canvas.create_polygon(*pontos, outline=ACCENT_CYAN, width=2, fill="")
+        canvas.create_oval(cx - 6, cy - 6, cx + 6, cy + 6,
+                           outline=ACCENT_CYAN, width=2, fill=BG_CARD)
+        canvas.create_oval(cx - 2.5, cy - 2.5, cx + 2.5, cy + 2.5,
+                           fill=ACCENT_CYAN, outline="")
 
-        self.__mic_container = tk.Frame(self.__overlay_mic, bg="")
-        self.__mic_container.grid(row=0, column=0, pady=(0, 16))
+    def __montar_painel_nucleo(self) -> None:
+        painel = tk.Frame(self.__raiz, bg=BG_PANEL,
+                          highlightbackground=BORDER_DIM, highlightthickness=1)
+        painel.grid(row=1, column=0, sticky="nsew",
+                    padx=(24, 12), pady=18)
+        painel.columnconfigure(0, weight=1)
+        painel.rowconfigure(1, weight=1)
 
-        self.__mic_icon = tk.Label(
-            self.__mic_container, text="●", font=("JetBrains Mono", 14),
-            fg=ACCENT_AMBER, bg=BG_DEEP
+        cabeca = tk.Frame(painel, bg=BG_PANEL)
+        cabeca.grid(row=0, column=0, sticky="ew", padx=16, pady=(14, 8))
+        tk.Label(cabeca, text="NÚCLEO DO ORION", font=self.__fontes["etiqueta"],
+                 fg=TEXT_MUTED, bg=BG_PANEL, anchor="w").pack(side="left")
+        self.__label_estado = tk.Label(
+            cabeca, text="EM ESPERA", font=self.__fontes["etiqueta"],
+            fg=ACCENT_CYAN, bg=BG_PANEL, anchor="e",
         )
-        self.__mic_icon.grid(row=0, column=0, padx=(0, 8))
+        self.__label_estado.pack(side="right")
 
+        self.__canvas_reator = tk.Canvas(painel, bg=BG_CANVAS,
+                                         highlightthickness=0, bd=0)
+        self.__canvas_reator.grid(row=1, column=0, sticky="nsew",
+                                  padx=16, pady=(0, 8))
+        self.__reator = ReatorJarvis(self.__canvas_reator, self.__fonte_mono)
+
+        rodape_mic = tk.Frame(painel, bg=BG_PANEL)
+        rodape_mic.grid(row=2, column=0, sticky="ew", padx=16, pady=(0, 12))
         self.__mic_label = tk.Label(
-            self.__mic_container, text="LISTENING", font=self.__font_status,
-            fg=TEXT_SECOND, bg=BG_DEEP
+            rodape_mic, text="MICROFONE ATIVO", font=self.__fontes["etiqueta"],
+            fg=ACCENT_CYAN, bg=BG_PANEL, anchor="w",
         )
-        self.__mic_label.grid(row=0, column=1)
+        self.__mic_label.pack(fill="x")
+        self.__mic_visual = tk.Canvas(rodape_mic, height=4, bg=BG_CANVAS,
+                                      highlightthickness=0, bd=0)
+        self.__mic_visual.pack(fill="x", pady=(4, 0))
 
-        self.__mic_visual = tk.Canvas(
-            self.__overlay_mic, width=200, height=4,
-            bg=BG_DEEP, highlightthickness=0, bd=0
-        )
-        self.__mic_visual.grid(row=1, column=0, pady=(8, 0))
+        identidade = tk.Frame(painel, bg=BG_CARD,
+                              highlightbackground=BORDER_DIM, highlightthickness=1)
+        identidade.grid(row=3, column=0, sticky="ew", padx=16, pady=(0, 12))
+        identidade.columnconfigure(1, weight=1)
 
-        # ══ PAINEL DIREITO — CONTEÚDO ══
-        self.__painel_dir = tk.Frame(self.__raiz, bg=BG_DEEP)
-        self.__painel_dir.grid(row=0, column=1, sticky="nsew", padx=0, pady=0)
-        self.__painel_dir.columnconfigure(0, weight=1)
-        self.__painel_dir.rowconfigure(2, weight=1)  # conversa expande
-
-        # ── Barra superior: identidade + sistema ──
-        self.__barra_topo = tk.Frame(self.__painel_dir, bg=BG_CARD, height=72)
-        self.__barra_topo.grid(row=0, column=0, sticky="ew", padx=16, pady=(16, 8))
-        self.__barra_topo.grid_propagate(False)
-        self.__barra_topo.columnconfigure(1, weight=1)
-
-        # Avatar / status do dono
-        self.__avatar_frame = tk.Frame(self.__barra_topo, bg="", width=56, height=56)
-        self.__avatar_frame.grid(row=0, column=0, rowspan=2, padx=(16, 12), pady=8)
-        self.__avatar_frame.grid_propagate(False)
-        self.__avatar_canvas = tk.Canvas(self.__avatar_frame, width=56, height=56,
-                                          bg=BG_DEEP, highlightthickness=0)
-        self.__avatar_canvas.pack(fill="both", expand=True)
-        self.__desenhar_avatar(NOME_DO_DONO, ACCENT_CYAN)
+        self.__avatar_canvas = tk.Canvas(identidade, width=48, height=48,
+                                         bg=BG_CARD, highlightthickness=0)
+        self.__avatar_canvas.grid(row=0, rowspan=2, column=0,
+                                  padx=(14, 12), pady=12)
+        self.__desenhar_avatar(None, TEXT_MUTED)
 
         self.__label_usuario = tk.Label(
-            self.__barra_topo, text=NOME_DO_DONO, font=self.__font_title,
-            fg=TEXT_PRIMARY, bg=BG_CARD, anchor="w"
+            identidade, text="Aguardando identificação", font=self.__fontes["corpo_forte"],
+            fg=TEXT_PRIMARY, bg=BG_CARD, anchor="w",
         )
-        self.__label_usuario.grid(row=0, column=1, sticky="ew", pady=(10, 0))
-
+        self.__label_usuario.grid(row=0, column=1, sticky="ew", pady=(12, 0))
         self.__label_presenca = tk.Label(
-            self.__barra_topo, text="Nenhuma face detectada", font=self.__font_small,
-            fg=TEXT_MUTED, bg=BG_CARD, anchor="w"
+            identidade, text="Nenhuma face detectada", font=self.__fontes["pequena"],
+            fg=TEXT_MUTED, bg=BG_CARD, anchor="w",
         )
-        self.__label_presenca.grid(row=1, column=1, sticky="ew", pady=(0, 10))
+        self.__label_presenca.grid(row=1, column=1, sticky="ew", pady=(0, 12))
 
-        # Indicadores de sistema (CPU/MEM) à direita
-        self.__sistema_frame = tk.Frame(self.__barra_topo, bg="")
-        self.__sistema_frame.grid(row=0, column=2, rowspan=2, padx=16, pady=8, sticky="e")
-        self.__sistema_frame.columnconfigure(0, weight=1)
-        self.__sistema_frame.columnconfigure(1, weight=1)
+        self.__camera_label = tk.Label(
+            painel, text="VISÃO COMPUTACIONAL · INDISPONÍVEL",
+            font=self.__fontes["etiqueta"], fg=TEXT_MUTED, bg=BG_PANEL, anchor="w",
+        )
+        self.__camera_label.grid(row=4, column=0, sticky="ew",
+                                 padx=16, pady=(0, 4))
+        self.__camera_canvas = tk.Canvas(painel, bg=BG_CANVAS,
+                                         highlightthickness=0, bd=0, height=140)
+        self.__camera_canvas.grid(row=5, column=0, sticky="ew",
+                                  padx=16, pady=(0, 16))
 
-        self.__cpu_bar = self.__criar_barra_mini(self.__sistema_frame, "CPU", 0, ACCENT_CYAN)
-        self.__mem_bar = self.__criar_barra_mini(self.__sistema_frame, "MEM", 1, ACCENT_BLUE)
+    def __montar_painel_conversa(self) -> None:
+        painel = tk.Frame(self.__raiz, bg=BG_DEEP)
+        painel.grid(row=1, column=1, sticky="nsew",
+                    padx=(12, 24), pady=18)
+        painel.columnconfigure(0, weight=1)
+        painel.rowconfigure(2, weight=1)
+
+        # ── Telemetria obrigatória ──
+        telemetria = tk.Frame(painel, bg=BG_DEEP)
+        telemetria.grid(row=0, column=0, sticky="ew")
+        telemetria.columnconfigure(0, weight=1)
+        telemetria.columnconfigure(1, weight=1)
+        self.__cpu_bar = MedidorRecurso(
+            telemetria, "PROCESSADOR (CPU)", ACCENT_CYAN, self.__fontes,
+        )
+        self.__mem_bar = MedidorRecurso(
+            telemetria, "MEMÓRIA EM USO", ACCENT_BLUE, self.__fontes,
+        )
+        self.__cpu_bar.lugar(0, 0, padx=(0, 8))
+        self.__mem_bar.lugar(0, 1, padx=(8, 0))
 
         # ── Barra de controles ──
-        self.__barra_controles = tk.Frame(self.__painel_dir, bg=BG_CARD, height=56)
-        self.__barra_controles.grid(row=1, column=0, sticky="ew", padx=16, pady=4)
-        self.__barra_controles.grid_propagate(False)
-        for i in range(6):
-            self.__barra_controles.columnconfigure(i, weight=1)
+        controles = tk.Frame(painel, bg=BG_PANEL,
+                             highlightbackground=BORDER_DIM, highlightthickness=1)
+        controles.grid(row=1, column=0, sticky="ew", pady=12)
+        for coluna, peso in enumerate((1, 1, 2, 1, 1, 1)):
+            controles.columnconfigure(coluna, weight=peso)
 
         self.__btn_mic = self.__criar_botao_controle(
-            self.__barra_controles, 0, "MIC", "ON", ACCENT_AMBER, self.__alternar_microfone
+            controles, 0, "MICROFONE", "DESLIGAR", ACCENT_EMERALD,
+            self.__alternar_microfone, padrao="DESLIGAR",
         )
         self.__btn_cam = self.__criar_botao_controle(
-            self.__barra_controles, 1, "CAM", "ON", ACCENT_CYAN, self.__alternar_camera
+            controles, 1, "CÂMERA",
+            "DESLIGAR" if self.__camera_ligada else "LIGAR",
+            ACCENT_CYAN if self.__camera_ligada else ACCENT_RED,
+            self.__alternar_camera, padrao="DESLIGAR",
         )
-        # Seletor de voz em dropdown
-        self.__voz_var = tk.StringVar(value=(VOZES[0][0] if VOZES else "Silenciosa"))
+        if not self.__tem_camera:
+            self.__camera_label.config(
+                text="VISÃO COMPUTACIONAL · INDISPONÍVEL NESTE DISPOSITIVO",
+                fg=ACCENT_AMBER,
+            )
+            self.__btn_cam["btn"].config(state=tk.DISABLED)
+
+        voz = tk.Frame(controles, bg=BG_PANEL)
+        voz.grid(row=0, column=2, sticky="nsew", padx=8, pady=8)
+        tk.Label(voz, text="VOZ DE RESPOSTA", font=self.__fontes["etiqueta"],
+                 fg=TEXT_MUTED, bg=BG_PANEL, anchor="w").pack(fill="x")
+        rotulo_inicial = VOZES[0][0] if VOZES else "sem voz"
+        self.__voz_var = tk.StringVar(value=rotulo_inicial)
         self.__voz_mapa = {rotulo: tipo for rotulo, tipo in VOZES}
-        frame_voz = tk.Frame(self.__barra_controles, bg="")
-        frame_voz.grid(row=0, column=2, padx=4, pady=8, sticky="nsew")
-        tk.Label(frame_voz, text="VOICE", font=self.__font_small,
-                 fg=ACCENT_BLUE, bg=BG_INPUT).pack(fill="x")
         self.__opt_voz = tk.OptionMenu(
-            frame_voz, self.__voz_var, *self.__voz_mapa.keys(),
-            command=self.__trocar_voz_dropdown
+            voz, self.__voz_var, *self.__voz_mapa.keys(),
+            command=self.__trocar_voz_dropdown,
         )
-        self.__opt_voz.config(bg=BG_INPUT, fg=ACCENT_BLUE, font=self.__font_small,
-                              activebackground=BG_GLASS, activeforeground=ACCENT_BLUE,
-                              bd=0, highlightthickness=0)
-        self.__opt_voz.pack(fill="both", expand=True, padx=2, pady=2)
+        self.__opt_voz.config(
+            bg=BG_INPUT, fg=ACCENT_BLUE, font=self.__fontes["pequena"],
+            activebackground=BG_CARD, activeforeground=ACCENT_BLUE,
+            bd=0, highlightthickness=0, anchor="w", height=1,
+        )
+        self.__opt_voz.pack(fill="x", expand=True, padx=(0, 8), pady=(2, 0))
+
         self.__btn_lock = self.__criar_botao_controle(
-            self.__barra_controles, 3, "LOCK", "OPEN", ACCENT_EMERALD, self.__alternar_trava
+            controles, 3, "BLOQUEIO", "INATIVO", ACCENT_EMERALD,
+            self.__alternar_trava, padrao="INATIVO",
         )
         self.__btn_limpar = self.__criar_botao_controle(
-            self.__barra_controles, 4, "CLEAR", "", ACCENT_RED, self.__limpar_conversa
+            controles, 4, "LIMPAR", "CONVERSA", ACCENT_AMBER,
+            self.__limpar_conversa, padrao="CONVERSA",
         )
         self.__btn_stop = self.__criar_botao_controle(
-            self.__barra_controles, 5, "STOP", "", ACCENT_RED, self.__parar_fala
+            controles, 5, "PARAR", "FALA", ACCENT_RED,
+            self.__parar_fala, padrao="FALA",
         )
 
-        # Estado de trava (interno)
-        self.__travado = False
+        # ── Conversa ──
+        conversa = tk.Frame(painel, bg=BG_PANEL,
+                            highlightbackground=BORDER_DIM, highlightthickness=1)
+        conversa.grid(row=2, column=0, sticky="nsew", pady=12)
+        conversa.columnconfigure(0, weight=1)
+        conversa.rowconfigure(1, weight=1)
 
-        # ── Área de conversa ──
-        self.__frame_conversa = tk.Frame(self.__painel_dir, bg=BG_CARD)
-        self.__frame_conversa.grid(row=2, column=0, sticky="nsew", padx=16, pady=(4, 16))
-        self.__frame_conversa.columnconfigure(0, weight=1)
-        self.__frame_conversa.rowconfigure(0, weight=1)
-
-        # Scrollbar customizada
-        self.__scrollbar = tk.Scrollbar(self.__frame_conversa, bg=BG_CARD,
-                                         troughcolor=BG_DEEP, width=8,
-                                         activebackground=ACCENT_CYAN)
-        self.__scrollbar.grid(row=0, column=1, sticky="ns")
+        cabeca_conversa = tk.Frame(conversa, bg=BG_PANEL)
+        cabeca_conversa.grid(row=0, column=0, sticky="ew", padx=14, pady=10)
+        tk.Label(cabeca_conversa, text="CANAL DE COMUNICAÇÃO",
+                 font=self.__fontes["etiqueta"], fg=TEXT_MUTED,
+                 bg=BG_PANEL, anchor="w").pack(side="left")
+        tk.Label(cabeca_conversa, text="TEXTO + VOZ",
+                 font=self.__fontes["etiqueta"], fg=ACCENT_CYAN,
+                 bg=BG_PANEL, anchor="e").pack(side="right")
 
         self.__conversa = tk.Text(
-            self.__frame_conversa, font=self.__font_mono,
-            bg=BG_DEEP, fg=TEXT_PRIMARY, wrap="word",
-            state="disabled", bd=0, highlightthickness=0,
-            padx=16, pady=16, spacing1=4, spacing3=4,
-            yscrollcommand=self.__scrollbar.set,
+            conversa, font=self.__fontes["corpo"], bg=BG_CANVAS, fg=TEXT_PRIMARY,
+            wrap="word", state="disabled", bd=0, highlightthickness=0,
+            padx=18, pady=14, spacing1=5, spacing3=6,
             selectbackground=ACCENT_CYAN, selectforeground=BG_DEEP,
-            insertbackground=ACCENT_CYAN
+            insertbackground=ACCENT_CYAN, cursor="arrow",
         )
-        self.__conversa.grid(row=0, column=0, sticky="nsew")
-        self.__scrollbar.config(command=self.__conversa.yview)
-
-        # Tags de cor
+        self.__conversa.grid(row=1, column=0, sticky="nsew",
+                             padx=14, pady=(0, 14))
         for tag, cor in (
             ("orion", ACCENT_CYAN), ("usuario", TEXT_PRIMARY),
-            ("sistema", TEXT_MUTED), ("bloqueio", ACCENT_RED),
+            ("sistema", TEXT_SECOND), ("bloqueio", ACCENT_RED),
             ("sucesso", ACCENT_EMERALD), ("aviso", ACCENT_AMBER),
             ("timestamp", TEXT_DIM), ("comando", ACCENT_VIOLET),
         ):
             self.__conversa.tag_configure(tag, foreground=cor)
-        self.__conversa.tag_configure("bold", font=("JetBrains Mono", 10, "bold"))
+        self.__conversa.tag_configure("negrito",
+                                      font=self.__fontes["corpo_forte"])
 
         # ── Entrada de texto ──
-        self.__frame_entrada = tk.Frame(self.__painel_dir, bg=BG_CARD, height=72)
-        self.__frame_entrada.grid(row=3, column=0, sticky="ew", padx=16, pady=(0, 16))
-        self.__frame_entrada.grid_propagate(False)
-        self.__frame_entrada.columnconfigure(0, weight=1)
+        entrada = tk.Frame(painel, bg=BG_PANEL,
+                           highlightbackground=BORDER_DIM, highlightthickness=1)
+        entrada.grid(row=3, column=0, sticky="ew")
+        entrada.columnconfigure(0, weight=1)
+
+        tk.Label(entrada, text="PERGUNTA OU COMANDO", font=self.__fontes["etiqueta"],
+                 fg=TEXT_MUTED, bg=BG_PANEL, anchor="w").grid(
+            row=0, column=0, sticky="w", padx=14, pady=(12, 0))
+        tk.Label(entrada, text="ENTER para enviar", font=self.__fontes["pequena"],
+                 fg=TEXT_MUTED, bg=BG_PANEL, anchor="e").grid(
+            row=0, column=1, sticky="e", padx=14, pady=(12, 0))
 
         self.__entrada = tk.Entry(
-            self.__frame_entrada, font=self.__font_body,
-            bg=BG_INPUT, fg=TEXT_PRIMARY, bd=0,
-            highlightthickness=1, highlightcolor=ACCENT_CYAN,
-            highlightbackground=BORDER_DIM,
-            insertbackground=ACCENT_CYAN, insertwidth=2
+            entrada, font=self.__fontes["corpo"], bg=BG_INPUT, fg=TEXT_PRIMARY,
+            bd=0, relief="flat", highlightthickness=0,
+            insertbackground=ACCENT_CYAN, insertwidth=2, insertborderwidth=0,
         )
-        self.__entrada.grid(row=0, column=0, sticky="ew", padx=(16, 8), pady=16, ipady=10)
-        self.__entrada.bind("<Return>", lambda _: self.__enviar())
-        self.__entrada.bind("<FocusIn>", lambda _: self.__frame_entrada.configure(highlightbackground=ACCENT_CYAN))
-        self.__entrada.bind("<FocusOut>", lambda _: self.__frame_entrada.configure(highlightbackground=BORDER_DIM))
+        self.__entrada.grid(row=1, column=0, sticky="ew", ipady=12,
+                            padx=(14, 10), pady=(8, 8))
+        self.__entrada.bind("<Return>", lambda _e: self.__enviar())
+        self.__entrada.bind("<FocusIn>", self.__focar_entrada)
+        self.__entrada.bind("<FocusOut>", self.__restaurar_dica)
 
         self.__btn_enviar = tk.Button(
-            self.__frame_entrada, text="SEND", font=self.__font_small,
+            entrada, text="ENVIAR", font=self.__fontes["etiqueta"],
             bg=ACCENT_CYAN, fg=BG_DEEP, activebackground=ACCENT_BLUE,
-            activeforeground=BG_DEEP, bd=0, padx=24, pady=8,
-            cursor="hand2", command=self.__enviar
+            activeforeground=BG_DEEP, bd=0, padx=22, pady=8,
+            cursor="hand2", command=self.__enviar,
         )
-        self.__btn_enviar.grid(row=0, column=1, padx=(0, 16), pady=16, sticky="e")
+        self.__btn_enviar.grid(row=1, column=1, sticky="e",
+                               padx=(0, 14), pady=8)
 
-        # Mensagem inicial
-        self.__escrever_sistema(f"ORION ONLINE — {NOME_DO_DONO}")
-        self.__escrever_sistema("Sistemas operacionais. Microfone ativo. Aguardando comando.")
+        self.__restaurar_dica()
+        self.__escrever_sistema("Orion iniciado. Fale ou digite para começar.")
+        self.__escrever_sistema(
+            "Ações de executar programas, pesquisar e criar scripts são protegidas "
+            "pela identificação do dono."
+        )
 
     def __desenhar_avatar(self, nome: str | None, cor: str) -> None:
-        """Avatar circular com a inicial de quem está na frente."""
+        """Avatar redondo com a inicial de quem está na câmera."""
         c = self.__avatar_canvas
         c.delete("all")
         inicial = (nome or "?")[:1].upper() or "?"
-        c.create_oval(4, 4, 52, 52, outline=cor, width=2)
-        c.create_text(28, 28, text=inicial,
-                      font=("JetBrains Mono", 18, "bold"), fill=cor)
+        c.create_oval(4, 4, 44, 44, outline=cor, width=2, fill=BG_CANVAS)
+        c.create_text(24, 24, text=inicial,
+                      font=(self.__fonte_mono, 16, "bold"), fill=cor)
 
-    def __criar_barra_mini(self, pai: tk.Widget, rotulo: str, linha: int, cor: str) -> dict:
-        frame = tk.Frame(pai, bg=BG_CARD)
-        frame.grid(row=linha, column=0, columnspan=2, sticky="ew", padx=8, pady=3)
-
-        tk.Label(frame, text=rotulo, font=self.__font_status,
-                 fg=TEXT_MUTED, bg=BG_CARD, width=4, anchor="w").pack(side="left")
-
-        largura = 104
-        canvas = tk.Canvas(frame, width=largura, height=8, bg=BG_DEEP,
-                           highlightthickness=0, bd=0)
-        canvas.pack(side="left", padx=(6, 8))
-        # Trilho fixo: sem ele a barra "flutua" e o olho não mede o quanto falta.
-        canvas.create_rectangle(0, 1, largura, 7, fill=BG_INPUT, outline="")
-
-        lbl = tk.Label(frame, text="0%", font=self.__font_small,
-                       fg=TEXT_PRIMARY, bg=BG_CARD, width=5, anchor="e")
-        lbl.pack(side="left")
-
-        return {"canvas": canvas, "label": lbl, "cor": cor, "largura": largura}
-
-    def __criar_botao_controle(self, pai: tk.Widget, col: int, label: str,
-                                valor: str, cor: str, cmd) -> dict:
-        frame = tk.Frame(pai, bg="")
-        frame.grid(row=0, column=col, padx=4, pady=8, sticky="nsew")
-
-        btn = tk.Button(
-            frame, text=f"{label}\n{valor}", font=self.__font_small,
-            bg=BG_INPUT, fg=cor, activebackground=BG_GLASS,
-            activeforeground=cor, bd=0, cursor="hand2",
-            command=cmd, justify="center"
+    def __criar_botao_controle(self, pai: tk.Widget, coluna: int, label: str,
+                               valor: str, cor: str, comando,
+                               padrao: str = "") -> dict:
+        frame = tk.Frame(pai, bg=BG_PANEL)
+        frame.grid(row=0, column=coluna, padx=8, pady=8, sticky="nsew")
+        botao = tk.Button(
+            frame, text=f"{label}\n{valor}", font=self.__fontes["pequena"],
+            bg=BG_INPUT, fg=cor, activebackground=BG_CARD,
+            activeforeground=cor, bd=0, cursor="hand2", command=comando,
+            disabledforeground=TEXT_MUTED, justify="center", anchor="center",
         )
-        btn.pack(fill="both", expand=True, padx=2, pady=2)
+        botao.pack(fill="both", expand=True, padx=2, pady=2)
+        botao.bind("<Enter>", lambda _e, b=botao, c=cor: b.configure(
+            bg=_lerp_color(BG_INPUT, c, 0.18)))
+        botao.bind("<Leave>", lambda _e, b=botao: b.configure(bg=BG_INPUT))
+        return {
+            "frame": frame, "btn": botao, "label": label,
+            "padrao": padrao, "valor": valor, "cor": cor,
+        }
 
-        # Hover effects
-        btn.bind("<Enter>", lambda e, b=btn, c=cor: b.configure(bg=_lerp_color(BG_INPUT, c, 0.15)))
-        btn.bind("<Leave>", lambda e, b=btn: b.configure(bg=BG_INPUT))
-
-        return {"frame": frame, "btn": btn, "label": label, "valor": valor, "cor": cor}
-
-    # ══════════════════════════════════════════════════════════════
-    # LOOP DE ANIMAÇÃO (60fps) — REATOR ARC
-    # ══════════════════════════════════════════════════════════════
+    # ═══════════════════════════════════════════════
+    # LOOPS DA ANIMAÇÃO
+    # ═══════════════════════════════════════════════
 
     def __loop_animacao(self) -> None:
-        c = self.__canvas_reator
-        c.delete("all")
-        w, h = 420, 720
-        cx, cy = w // 2, h // 2 - 40
-
-        # Ler nível do microfone (suavizado)
+        if self.__encerrando:
+            return
         try:
-            raw = float(self.__orion.nivel_microfone)
+            bruto = float(self.__orion.nivel_microfone)
         except Exception:
-            raw = 0.0
-        self.__nivel_mic = raw
-        self.__nivel_mic_suave += (raw - self.__nivel_mic_suave) * 0.15
-        self.__historico_niveis.pop(0)
-        self.__historico_niveis.append(self.__nivel_mic_suave)
+            bruto = 0.0
+        self.__nivel_mic = bruto
+        self.__nivel_mic_suave += (bruto - self.__nivel_mic_suave) * 0.18
+        # O rótulo segue o estado REAL: microfone aceitando áudio + captura rodando.
+        self.__mic_ligado = self.__orion.microfone_ligado and self.__orion.captura_continua
 
-        # Estado visual baseado no nível + estado interno
-        falando = self.__nivel_mic_suave > 0.04
-        if falando:
-            cor_estado = ACCENT_AMBER
-            estado_txt = "SPEAKING"
-            vel_rotacao = 4.5
-        elif self.__estado == "pensando":
-            cor_estado = ACCENT_VIOLET
-            estado_txt = "PROCESSING"
-            vel_rotacao = 3.0
-        elif self.__estado == "falando":
-            cor_estado = ACCENT_CYAN
-            estado_txt = "RESPONDING"
-            vel_rotacao = 2.0
+        texto_estado, cor_estado = self.__reator.desenhar(
+            self.__estado, self.__nivel_mic_suave, self.__travado or not self.__mic_ligado,
+        )
+        self.__label_estado.config(text=texto_estado, fg=cor_estado)
+
+        if self.__travado:
+            self.__mic_label.config(
+                text="ESCUTA PAUSADA", fg=ACCENT_AMBER)
+        elif self.__mic_ligado:
+            self.__mic_label.config(
+                text="MICROFONE ATIVO", fg=ACCENT_EMERALD)
         else:
-            cor_estado = ACCENT_CYAN if self.__travado == False else ACCENT_RED
-            estado_txt = "LOCKED" if self.__travado else "STANDBY"
-            vel_rotacao = 0.8
+            self.__mic_label.config(
+                text="MICROFONE DESATIVADO", fg=ACCENT_RED)
 
-        self.__angulo = (self.__angulo + vel_rotacao) % 360
-        self.__angulo_ondas = (self.__angulo_ondas + 2.5) % 360
+        self.__quadro_camera += 1
+        if self.__quadro_camera % 3 == 0:
+            self.__desenhar_camera()
 
-        # Atualizar label de estado
-        self.__label_estado.config(text=estado_txt, fg=cor_estado)
-        self.__mic_label.config(text="LISTENING" if not self.__travado else "MUTED",
-                                 fg=ACCENT_AMBER if not self.__travado else ACCENT_RED)
-        self.__mic_icon.config(fg=ACCENT_AMBER if not self.__travado else ACCENT_RED)
-
-        # ══ DESENHAR REATOR ARC ══
-        # Anéis concêntricos base
-        for i, raio in enumerate([48, 72, 96, 120, 144, 168]):
-            alpha = 0.08 + i * 0.04
-            ring_color = _lerp_color(BG_DEEP, ACCENT_CYAN, alpha)
-            c.create_oval(cx - raio, cy - raio, cx + raio, cy + raio,
-                          outline=ring_color, width=1)
-
-        # Arcos rotativos (3 camadas)
-        _draw_glow_arc(c, cx, cy, 168, self.__angulo + 0,   70, cor_estado, 3, 12, 0.4)
-        _draw_glow_arc(c, cx, cy, 144, self.__angulo + 120, 50, cor_estado, 2, 8, 0.3)
-        _draw_glow_arc(c, cx, cy, 120, self.__angulo + 240, 35, cor_estado, 2, 6, 0.2)
-
-        # Anel de pulso do microfone (expande com voz)
-        if falando:
-            pulse_radius = 168 + self.__nivel_mic_suave * 40 + 10 * math.sin(time.time() * 8)
-            pulse_alpha = 0.3 * self.__nivel_mic_suave
-            pulse_color = _lerp_color(BG_DEEP, ACCENT_AMBER, pulse_alpha)
-            c.create_oval(cx - pulse_radius, cy - pulse_radius,
-                          cx + pulse_radius, cy + pulse_radius,
-                          outline=pulse_color, width=2)
-
-        # Núcleo central (pulsante)
-        core_base = 28 if self.__estado != "dormindo" else 20
-        core_radius = int(core_base + self.__nivel_mic_suave * 22 +
-                          4 * math.sin(time.time() * 6))
-        _draw_glow_circle(c, cx, cy, core_radius, cor_estado, cor_estado, 16)
-
-        # Texto "ORION" no centro
-        c.create_text(cx, cy - 4, text="ORION", fill=cor_estado,
-                      font=("JetBrains Mono", 11, "bold"))
-
-        # ══ VISUALIZADOR DE ÁUDIO (waveform circular) ══
-        self.__desenhar_waveform_circular(c, cx, cy, 190)
-
-        # ══ PARTÍCULAS AMBIENTAIS ══
-        self.__atualizar_particulas(c, w, h)
-
-        # ══ CÂMERA (canto inferior direito do reator) ══
-        self.__desenhar_camera_reator(c, w, h)
-
-        # ══ BARRA DE NÍVEL MIC (footer overlay) ══
         self.__desenhar_mic_barra()
+        self.__raiz.after(33, self.__loop_animacao)
 
-        # Próximo frame
-        self.__raiz.after(16, self.__loop_animacao)
+    def __desenhar_mic_barra(self) -> None:
+        largura = max(1, self.__mic_visual.winfo_width())
+        nivel = min(1.0, self.__nivel_mic_suave * 3.0)
+        self.__mic_pico = max(self.__mic_pico * 0.98, nivel)
+        self.__mic_visual.delete("all")
+        self.__mic_visual.create_rectangle(0, 0, largura, 4,
+                                           fill=BG_INPUT, outline="")
+        preenchido = int(largura * nivel)
+        cor = ACCENT_AMBER if nivel > 0.06 else ACCENT_CYAN
+        self.__mic_visual.create_rectangle(0, 0, preenchido, 4,
+                                           fill=cor, outline="")
+        pico = int(largura * self.__mic_pico)
+        self.__mic_visual.create_line(pico, 0, pico, 4,
+                                      fill=TEXT_SECOND, width=1)
 
-    def __desenhar_waveform_circular(self, canvas: tk.Canvas, cx: int, cy: int, radius: int):
-        """Waveform circular reativo ao áudio."""
-        num_barras = 64
-        for i, nivel in enumerate(self.__historico_niveis):
-            angulo = (i / num_barras) * 2 * math.pi + math.radians(self.__angulo_ondas)
-            h_bar = max(4, nivel * 55 + 4)
-            r_in = radius
-            r_out = radius + h_bar
+    def __desenhar_camera(self) -> None:
+        c = self.__camera_canvas
+        largura = max(1, c.winfo_width())
+        altura = max(1, c.winfo_height())
+        c.delete("all")
 
-            x1 = cx + r_in * math.cos(angulo)
-            y1 = cy + r_in * math.sin(angulo)
-            x2 = cx + r_out * math.cos(angulo)
-            y2 = cy + r_out * math.sin(angulo)
+        if not self.__camera_ligada or not self.__tem_camera:
+            c.create_rectangle(0, 0, largura, altura, fill=BG_CANVAS, outline="")
+            c.create_text(largura / 2, altura / 2, text="CÂMERA DESLIGADA",
+                          fill=TEXT_DIM, font=self.__fontes["etiqueta"])
+            return
 
-            # Cor baseada no nível
-            if nivel > 0.3:
-                cor = ACCENT_AMBER
-            elif nivel > 0.1:
-                cor = ACCENT_CYAN
-            else:
-                cor = _lerp_color(BG_DEEP, ACCENT_CYAN, 0.25)
-
-            canvas.create_line(x1, y1, x2, y2, fill=cor, width=2, capstyle="round")
-
-    def __desenhar_camera_reator(self, canvas: tk.Canvas, w: int, h: int):
-        """Mini feed da câmera no reator."""
         frame = self.__orion.frame_da_camera()
-        x0, y0 = w - 210, h - 180
-        cam_w, cam_h = 190, 142
+        if frame is None:
+            c.create_rectangle(0, 0, largura, altura, fill=BG_CANVAS, outline="")
+            c.create_text(largura / 2, altura / 2, text="AGUARDANDO FRAME",
+                          fill=TEXT_DIM, font=self.__fontes["etiqueta"])
+            return
 
-        if frame is not None and self.__orion.visao_ativa:
-            try:
-                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                img = Image.fromarray(rgb).resize((cam_w, cam_h), Image.LANCZOS)
-                # Borda sutil com glow
-                canvas.create_rectangle(x0 - 2, y0 - 2, x0 + cam_w + 2, y0 + cam_h + 2,
-                                        outline=ACCENT_CYAN, width=1)
-                self.__foto_camera = ImageTk.PhotoImage(img)
-                canvas.create_image(x0, y0, image=self.__foto_camera, anchor="nw")
-
-                # Overlay "LIVE" pulsante
-                if int(time.time() * 2) % 2 == 0:
-                    canvas.create_text(x0 + 30, y0 + 20, text="● LIVE",
-                                       fill=ACCENT_EMERALD, font=self.__font_status, anchor="w")
-            except Exception:
-                self.__desenhar_camera_off(canvas, x0, y0, cam_w, cam_h)
-        else:
-            self.__desenhar_camera_off(canvas, x0, y0, cam_w, cam_h)
-
-    def __desenhar_camera_off(self, canvas: tk.Canvas, x0: int, y0: int, cw: int, ch: int):
-        canvas.create_rectangle(x0, y0, x0 + cw, y0 + ch, outline=BORDER_DIM, width=1)
-        canvas.create_rectangle(x0 + 1, y0 + 1, x0 + cw - 1, y0 + ch - 1, fill=BG_DEEP, outline="")
-        canvas.create_text(x0 + cw//2, y0 + ch//2 - 8, text="CAMERA",
-                           fill=TEXT_DIM, font=self.__font_small)
-        canvas.create_text(x0 + cw//2, y0 + ch//2 + 10, text="OFFLINE",
-                           fill=TEXT_DIM, font=self.__font_status)
-
-    def __desenhar_mic_barra(self):
-        """Barra de nível do microfone no footer do reator."""
         try:
-            self.__mic_visual.delete("all")
-            w = 200
-            h = 4
-            nivel = self.__nivel_mic_suave
-            cor = ACCENT_AMBER if nivel > 0.04 else ACCENT_CYAN
-            # Fundo
-            self.__mic_visual.create_rectangle(0, 0, w, h, fill=BG_INPUT, outline="")
-            # Nível
-            self.__mic_visual.create_rectangle(0, 0, w * nivel, h, fill=cor, outline="")
-            # Pico
-            if hasattr(self, '__mic_pico'):
-                self.__mic_pico = max(self.__mic_pico * 0.98, nivel)
-            else:
-                self.__mic_pico = nivel
-            self.__mic_visual.create_line(w * self.__mic_pico, 0, w * self.__mic_pico, h,
-                                          fill=TEXT_PRIMARY, width=1)
+            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            altura_img, largura_img = rgb.shape[:2]
+            escala = min(largura / largura_img, altura / altura_img)
+            nova_l = max(1, int(largura_img * escala))
+            nova_a = max(1, int(altura_img * escala))
+            imagem = Image.fromarray(rgb).resize((nova_l, nova_a), Image.LANCZOS)
+            x = (largura - nova_l) // 2
+            y = (altura - nova_a) // 2
+            self.__foto_camera = ImageTk.PhotoImage(imagem)
+            c.create_image(x, y, image=self.__foto_camera, anchor="nw")
+            c.create_rectangle(0, 0, largura - 1, altura - 1,
+                               outline=BORDER_DIM, width=1)
+            online = int(time.time() * 1.5) % 2 == 0
+            c.create_text(10, 12, text="AO VIVO" if online else "GRAVANDO",
+                          fill=ACCENT_EMERALD if online else TEXT_DIM,
+                          font=self.__fontes["etiqueta"], anchor="w")
         except Exception:
-            pass
+            c.create_rectangle(0, 0, largura, altura, fill=BG_CANVAS, outline="")
 
-    def __atualizar_particulas(self, canvas: tk.Canvas, w: int, h: int):
-        """Partículas sutis no fundo do reator."""
-        self.__tempo_particula += 1
-
-        # Spawn ocasional
-        if self.__tempo_particula % 20 == 0 and len(self.__particulas) < 30:
-            import random
-            self.__particulas.append({
-                "x": random.uniform(40, w - 40),
-                "y": h + 20,
-                "vx": random.uniform(-0.3, 0.3),
-                "vy": random.uniform(-1.2, -0.5),
-                "size": random.uniform(1.5, 3.5),
-                "alpha": random.uniform(0.15, 0.45),
-                "color": random.choice([ACCENT_CYAN, ACCENT_BLUE, ACCENT_VIOLET])
-            })
-
-        # Update & draw
-        novas = []
-        for p in self.__particulas:
-            p["y"] += p["vy"]
-            p["x"] += p["vx"]
-            p["vy"] += 0.01  # gravidade leve
-            p["alpha"] *= 0.995
-
-            if p["y"] > -20 and p["alpha"] > 0.02:
-                cor = _lerp_color(BG_DEEP, p["color"], p["alpha"])
-                canvas.create_oval(p["x"] - p["size"], p["y"] - p["size"],
-                                   p["x"] + p["size"], p["y"] + p["size"],
-                                   fill=cor, outline="")
-                novas.append(p)
-        self.__particulas = novas
-
-    # ══════════════════════════════════════════════════════════════
-    # SISTEMA (CPU/MEM)
-    # ══════════════════════════════════════════════════════════════
+    # ═══════════════════════════════════════════════
+    # TELEMETRIA DO SISTEMA
+    # ═══════════════════════════════════════════════
 
     def __atualizar_sistema(self) -> None:
-        cpu = psutil.cpu_percent(interval=None)
-        mem = psutil.virtual_memory().percent
-
-        for barra, valor, cor_base in (
-            (self.__cpu_bar, cpu, ACCENT_CYAN),
-            (self.__mem_bar, mem, ACCENT_BLUE),
-        ):
-            canvas = barra["canvas"]
-            largura = barra["largura"]
-            # A cor muda com a faixa: normal → atenção → crítico. Assim
-            # o professor vê de longe se a máquina está sofrendo.
-            if valor >= 85:
-                cor = ACCENT_RED
-            elif valor >= 65:
-                cor = ACCENT_AMBER
-            else:
-                cor = cor_base
-            canvas.delete("all")
-            canvas.create_rectangle(0, 1, largura, 7, fill=BG_INPUT, outline="")
-            preenchido = max(2.0, largura * valor / 100)
-            canvas.create_rectangle(0, 1, preenchido, 7, fill=cor, outline="")
-            # Brilho na ponta: dá o aspecto de "energia" do HUD.
-            canvas.create_rectangle(max(0.0, preenchido - 2), 1, preenchido, 7,
-                                    fill=TEXT_PRIMARY, outline="")
-            barra["label"].config(text=f"{valor:.0f}%", fg=cor)
-
+        if self.__encerrando:
+            return
+        self.__cpu_bar.atualizar(psutil.cpu_percent(interval=None))
+        self.__mem_bar.atualizar(psutil.virtual_memory().percent)
         agora = time.localtime()
         self.__label_relogio.config(text=time.strftime("%H:%M:%S", agora))
         self.__label_data.config(text=time.strftime("%d/%m/%Y", agora))
-
         self.__raiz.after(1000, self.__atualizar_sistema)
 
     def __verificar_presenca(self) -> None:
-        threading.Thread(target=self.__orion.verificar_presenca, daemon=True).start()
-        self.__raiz.after(2000, self.__verificar_presenca)
+        if self.__encerrando:
+            return
+        # Sem essa trava, dois cliques do timer poderiam olhar a câmera ao mesmo tempo.
+        if self.__tem_camera and not self.__verificando_presenca and self.__orion.visao_ativa:
+            self.__verificando_presenca = True
 
-    # ══════════════════════════════════════════════════════════════
+            def tarefa() -> None:
+                try:
+                    self.__orion.verificar_presenca()
+                except Exception:
+                    pass
+                finally:
+                    self.__verificando_presenca = False
+
+            threading.Thread(target=tarefa, daemon=True).start()
+        self.__raiz.after(1500, self.__verificar_presenca)
+
+    # ═══════════════════════════════════════════════
     # FILA DE EVENTOS (Observer)
-    # ══════════════════════════════════════════════════════════════
+    # ═══════════════════════════════════════════════
 
     def ao_evento(self, evento: dict) -> None:
         self.__fila.put(evento)
 
     def __consumir_fila(self) -> None:
+        if self.__encerrando:
+            return
         try:
             while True:
-                evento = self.__fila.get_nowait()
-                self.__aplicar_evento(evento)
+                self.__aplicar_evento(self.__fila.get_nowait())
         except queue.Empty:
             pass
         self.__raiz.after(50, self.__consumir_fila)
@@ -733,69 +844,101 @@ class InterfaceOrion(ObservadorDoOrion):
         tipo = evento.get("tipo")
 
         if tipo == "fala":
-            self.__estado = "falando"
-            self.__escrever(f"ORION", evento["texto"], "orion")
+            self.__escrever("ORION", evento.get("texto", ""), "orion")
 
         elif tipo == "estado":
             self.__estado = evento.get("valor", "dormindo")
 
         elif tipo == "presenca":
-            quem = evento.get("quem")
-            if quem is None:
-                self.__quem_na_frente = None
-                self.__label_presenca.config(text="Nenhuma face detectada", fg=TEXT_MUTED)
-                self.__desenhar_avatar(NOME_DO_DONO, TEXT_DIM)
-            elif quem == "desconhecido":
-                self.__quem_na_frente = "desconhecido"
-                self.__label_presenca.config(text="Face desconhecida detectada", fg=ACCENT_AMBER)
-                self.__desenhar_avatar("?", ACCENT_AMBER)
-            else:
-                self.__quem_na_frente = quem
-                e_dono = quem.strip().lower() == NOME_DO_DONO.strip().lower()
-                self.__label_presenca.config(
-                    text=f"Face reconhecida: {quem}" + ("" if e_dono else " (visitante)"),
-                    fg=ACCENT_EMERALD if e_dono else ACCENT_AMBER,
-                )
-                self.__desenhar_avatar(quem, ACCENT_EMERALD if e_dono else ACCENT_AMBER)
+            self.__aplicar_presenca(evento.get("quem"))
 
         elif tipo == "bloqueio":
-            self.__escrever("BLOCKED", f"Comando negado para {evento.get('quem')}: {evento.get('texto')}", "bloqueio")
+            quem = evento.get("quem") or "pessoa não identificada"
+            self.__escrever(
+                "BLOQUEIO",
+                f"Ação negada para {quem}: {evento.get('texto', '')}",
+                "bloqueio",
+            )
 
         elif tipo == "microfone":
-            ligado = evento.get("ligado")
-            self.__btn_mic["btn"].config(text=f"MIC\n{'ON' if ligado else 'OFF'}",
-                                          fg=ACCENT_AMBER if ligado else ACCENT_RED)
-            self.__mic_label.config(text="LISTENING" if ligado else "MUTED",
-                                     fg=ACCENT_AMBER if ligado else ACCENT_RED)
-
-        elif tipo == "voz_ouvida":
-            self.__escrever("YOU", evento.get("texto", ""), "usuario")
+            ligado = bool(evento.get("ligado"))
+            self.__mic_ligado = ligado
+            self.__btn_mic["btn"].config(
+                text=f"MICROFONE\n{'DESLIGAR' if ligado else 'LIGAR'}",
+                fg=ACCENT_EMERALD if ligado else ACCENT_RED,
+            )
 
         elif tipo == "camera":
-            ligada = evento.get("ligada")
-            self.__btn_cam["btn"].config(text=f"CAM\n{'ON' if ligada else 'OFF'}",
-                                          fg=ACCENT_CYAN if ligada else ACCENT_RED)
+            ligada = bool(evento.get("ligada"))
+            self.__camera_ligada = ligada
+            self.__btn_cam["btn"].config(
+                text=f"CÂMERA\n{'DESLIGAR' if ligada else 'LIGAR'}",
+                fg=ACCENT_CYAN if ligada else ACCENT_RED,
+            )
+            if not ligada and not self.__orion.tem_camera:
+                self.__btn_cam["btn"].config(state=tk.DISABLED, fg=TEXT_MUTED)
+            self.__camera_label.config(
+                text="VISÃO COMPUTACIONAL · " + ("ATIVA" if ligada else "DESLIGADA"),
+                fg=ACCENT_EMERALD if ligada else TEXT_MUTED,
+            )
 
-        # Atualiza botão de trava
-        self.__btn_lock["btn"].config(text=f"LOCK\n{'ON' if self.__travado else 'OPEN'}",
-                                       fg=ACCENT_RED if self.__travado else ACCENT_EMERALD)
+        elif tipo == "voz_ouvida":
+            self.__escrever("VOCÊ", evento.get("texto", ""), "usuario")
 
-    # ══════════════════════════════════════════════════════════════
-    # AÇÕES DE BOTÕES
-    # ══════════════════════════════════════════════════════════════
+        self.__btn_lock["btn"].config(
+            text=f"BLOQUEIO\n{'ATIVO' if self.__travado else 'INATIVO'}",
+            fg=ACCENT_RED if self.__travado else ACCENT_EMERALD,
+        )
+
+    def __aplicar_presenca(self, quem: str | None) -> None:
+        if quem is None:
+            self.__desenhar_avatar(None, TEXT_MUTED)
+            self.__label_usuario.config(
+                text="Aguardando identificação", fg=TEXT_SECOND)
+            self.__label_presenca.config(
+                text="Nenhuma face detectada", fg=TEXT_MUTED)
+            return
+
+        if quem == "desconhecido":
+            self.__desenhar_avatar("?", ACCENT_AMBER)
+            self.__label_usuario.config(text="Pessoa não cadastrada", fg=ACCENT_AMBER)
+            self.__label_presenca.config(
+                text="Diga seu nome para ser lembrado", fg=TEXT_SECOND)
+            return
+
+        e_dono = quem.strip().lower() == NOME_DO_DONO.strip().lower()
+        self.__desenhar_avatar(quem, ACCENT_EMERALD if e_dono else ACCENT_BLUE)
+        self.__label_usuario.config(
+            text=quem, fg=TEXT_PRIMARY)
+        self.__label_presenca.config(
+            text=(
+                "Dono reconhecido · autentique-se para comandar"
+                if e_dono else
+                "Visitante reconhecido · comandos bloqueados"
+            ),
+            fg=ACCENT_EMERALD if e_dono else ACCENT_BLUE,
+        )
+
+    # ═══════════════════════════════════════════════
+    # AÇÕES DOS BOTÕES
+    # ═══════════════════════════════════════════════
 
     def __enviar(self) -> None:
+        if self.__placeholder_ativo:
+            return
         frase = self.__entrada.get().strip()
         if not frase:
             return
         self.__entrada.delete(0, "end")
-        self.__escrever("YOU", frase, "usuario")
-        threading.Thread(target=self.__orion.processar, args=(frase, "texto"), daemon=True).start()
+        self.__restaurar_dica()
+        self.__escrever("VOCÊ", frase, "usuario")
+        threading.Thread(target=self.__orion.processar,
+                         args=(frase, "texto"), daemon=True).start()
 
     def __alternar_microfone(self) -> None:
         self.__orion.parar_escuta_continua()
-        novo = self.__orion.alternar_microfone()
-        if novo:
+        ligado = self.__orion.alternar_microfone()
+        if ligado and not self.__travado:
             self.__orion.iniciar_escuta_continua()
 
     def __alternar_camera(self) -> None:
@@ -806,17 +949,25 @@ class InterfaceOrion(ObservadorDoOrion):
         if not tipo:
             return
         self.__orion.trocar_boca(criar_boca(tipo))
-        self.__escrever_sistema(f"Voz alterada: {escolha} ({tipo})")
+        self.__escrever_sistema(f"Voz de resposta alterada para: {escolha}")
 
     def __alternar_trava(self) -> None:
         self.__travado = not self.__travado
         if self.__travado:
             self.__orion.parar_escuta_continua()
             self.__orion.processar("travar", "texto")
-            self.__escrever_sistema("Sistema TRAVADO — comando de voz desativado")
+            self.__escrever_sistema("Escuta bloqueada. Comandos protegidos ficam travados.")
         else:
-            self.__orion.iniciar_escuta_continua()
-            self.__escrever_sistema("Sistema DESTRAVADO — microfone ativo")
+            self.__escrever_sistema(
+                "Escuta retomada. A autenticação do dono continua sendo exigida."
+            )
+            if self.__mic_ligado:
+                self.__orion.iniciar_escuta_continua()
+
+        self.__btn_lock["btn"].config(
+            text=f"BLOQUEIO\n{'ATIVO' if self.__travado else 'INATIVO'}",
+            fg=ACCENT_RED if self.__travado else ACCENT_EMERALD,
+        )
 
     def __limpar_conversa(self) -> None:
         self.__conversa.configure(state="normal")
@@ -824,20 +975,32 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__conversa.configure(state="disabled")
         self.__escrever_sistema("Conversa limpa")
 
-
     def __parar_fala(self) -> None:
-        """Para a fala atual do Orion (botão STOP)."""
         self.__orion.parar_fala()
         self.__escrever_sistema("Fala interrompida")
-    # ══════════════════════════════════════════════════════════════
+
+    def __focar_entrada(self, _evento=None) -> None:
+        if self.__placeholder_ativo:
+            self.__entrada.delete(0, "end")
+            self.__entrada.configure(fg=TEXT_PRIMARY)
+            self.__placeholder_ativo = False
+
+    def __restaurar_dica(self, _evento=None) -> None:
+        if not self.__entrada.get().strip():
+            self.__entrada.delete(0, "end")
+            self.__entrada.insert(0, DICA_ENTRADA)
+            self.__entrada.configure(fg=TEXT_MUTED)
+            self.__placeholder_ativo = True
+
+    # ═══════════════════════════════════════════════
     # ESCRITA NA CONVERSA
-    # ══════════════════════════════════════════════════════════════
+    # ═══════════════════════════════════════════════
 
     def __escrever(self, remetente: str, texto: str, tag: str) -> None:
         self.__conversa.configure(state="normal")
         timestamp = time.strftime("%H:%M:%S")
         self.__conversa.insert("end", f"[{timestamp}] ", "timestamp")
-        self.__conversa.insert("end", f"{remetente} ", ("bold", tag))
+        self.__conversa.insert("end", f"{remetente} ", ("negrito", tag))
         self.__conversa.insert("end", f"{texto}\n\n", tag)
         self.__conversa.see("end")
         self.__conversa.configure(state="disabled")
@@ -846,16 +1009,19 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__conversa.configure(state="normal")
         timestamp = time.strftime("%H:%M:%S")
         self.__conversa.insert("end", f"[{timestamp}] ", "timestamp")
-        self.__conversa.insert("end", f"SYS  ", ("bold", "sistema"))
+        self.__conversa.insert("end", "SISTEMA ", ("negrito", "sistema"))
         self.__conversa.insert("end", f"{texto}\n\n", "sistema")
         self.__conversa.see("end")
         self.__conversa.configure(state="disabled")
 
-    # ══════════════════════════════════════════════════════════════
+    # ═══════════════════════════════════════════════
     # CICLO DE VIDA
-    # ══════════════════════════════════════════════════════════════
+    # ═══════════════════════════════════════════════
 
     def fechar(self) -> None:
+        if self.__encerrando:
+            return
+        self.__encerrando = True
         try:
             self.__orion.parar_escuta_continua()
         except Exception:
@@ -865,7 +1031,15 @@ class InterfaceOrion(ObservadorDoOrion):
 
     def rodar(self) -> None:
         try:
-            self.__orion.iniciar_escuta_continua()
+            ligou = self.__orion.iniciar_escuta_continua()
+            if not ligou:
+                self.__mic_ligado = False
+                self.__escrever_sistema(
+                    "Microfone indisponível no momento. Use o campo de texto para conversar."
+                )
         except Exception:
-            pass
+            self.__mic_ligado = False
+            self.__escrever_sistema(
+                "Falha ao iniciar o microfone. Use o campo de texto para conversar."
+            )
         self.__raiz.mainloop()

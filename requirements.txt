@@ -7,3 +7,10 @@ ddgs
 openai
 requests
 edge-tts
+
+# Núcleo do Orion (visão, telemetria e interface)
+opencv-contrib-python
+numpy
+psutil
+Pillow
+vosk

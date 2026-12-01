@@ -96,8 +96,12 @@ cair e as respostas prontas para as perguntas do professor.
 
 8) Observacoes
 --------------
-- A janela abre em 1280x720; precisa de Tkinter (python3-tk).
+- A janela abre no maior tamanho que caber na sua tela; precisa de Tkinter (python3-tk).
 - Se o microfone nao for detectado, o app cai para digitacao.
+- Na barra de controles, "MICROFONE · DESLIGAR" significa que o microfone
+  está ATIVO e o botão vai desligar. Quando aparecer "LIGAR", ele está
+  desativado e o botão vai ligar.
+- "CÂMERA · DESLIGAR" desliga a captura real da webcam; "LIGAR" reabre.
 - Wake word "Orion" nativa (Porcupine) e OPCIONAL: precisa de conta em
   console.picovoice.ai e PORCUPINE_ACCESS_KEY no .env. Com o Vosk o
   assistente ja entende a fala continua sem wake word.

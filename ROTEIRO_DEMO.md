@@ -11,7 +11,7 @@ Tudo aqui foi testado no dia 30/11. Se algo divergir, o problema é novo.
 cd /media/pam/Ext4Arquivos/Projetos/10-Projetos/10.15-Orion
 source .venv/bin/activate
 
-# 1) os testes passam? (39 testes, ~3s)
+# 1) os testes passam? (43 testes, ~5s)
 python -m unittest discover -s testes -t . 
 
 # 2) a janela abre e fecha? (~5s)
@@ -19,6 +19,10 @@ python testes/smoke_janela.py
 ```
 
 Espere ver `OK` e `JANELA OK`. Se os dois aparecerem, pode apresentar.
+
+Antes de abrir a janela de verdade, leia também `CRITERIOS_ACEITE.md`
+(provas objetivas de cada requisito) e `EXPLICACAO_POO.md` (roteiro de
+arguição de POO).
 
 Antes de abrir a janela de verdade:
 - [ ] Fechar navegador pesado / Discord (o modelo de voz e o OpenCV usam CPU)
@@ -38,6 +42,7 @@ python main.py
 | # | Você faz | O que o professor vê | Requisito atendido |
 |---|----------|----------------------|--------------------|
 | 1 | Aparece na frente da câmera | "Olá, Mateus. Diga a frase de destravar pra comandar." | Reconhece o dono **pelo nome** |
+| 1b | Diga a frase configurada em `.env` | "Às ordens, Mateus. Sistema liberado." | Autenticação do dono |
 | 2 | Diz a frase de destravar | "Às ordens, Mateus. Sistema liberado." | Autenticação |
 | 3 | **Chama alguém da sala** pra frente da câmera | "Olá, Fulano. Podemos conversar, mas comandos aqui são direito só do Mateus." | Desconhecido: pergunta o nome |
 | 4 | Pede ao visitante: "abre a calculadora" | "Comando negado, Fulano." + vermelho na tela | **Só o dono comanda** |
@@ -47,6 +52,7 @@ python main.py
 | 8 | "Orion, cria um script que soma dois números" | Gera o arquivo em `scripts_gerados/` | Criar scripts |
 | 9 | "Orion, toca uma música calma" | Abre o YouTube | Extras |
 | 10 | Abre o painel e aponta os medidores | CPU e memória ao vivo, reator animado | Interface estilo JARVIS |
+| 11 | Clica em MICROFONE/CÂMERA | Estado muda na tela; câmera desliga a captura real | Botões de microfone/câmera |
 
 **Truque de efeito:** no item 5, interrompa o Orion enquanto ele fala (barge-in).
 Ele para na hora e escuta você — parece filme.

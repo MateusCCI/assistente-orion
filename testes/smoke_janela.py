@@ -21,10 +21,30 @@ from orion.interface import InterfaceOrion
 
 
 def main() -> None:
-    orion = montar_assistente(texto=True, sem_voz=True, eco=True, aberto=True, 
+    orion = montar_assistente(texto=True, sem_voz=True, eco=True, aberto=True,
                               inicializar_embeddings=False)
     ui = InterfaceOrion(orion)
-    ui._InterfaceOrion__raiz.after(2500, ui.fechar)
+    raiz = ui._InterfaceOrion__raiz
+
+    def validar_requisitos_visuais() -> None:
+        cpu = ui._InterfaceOrion__cpu_bar
+        memoria = ui._InterfaceOrion__mem_bar
+        botao_mic = ui._InterfaceOrion__btn_mic["btn"]
+        botao_cam = ui._InterfaceOrion__btn_cam["btn"]
+        canvas_reator = ui._InterfaceOrion__canvas_reator
+
+        assert 0 <= cpu.valor <= 100, f"CPU fora da faixa: {cpu.valor}"
+        assert 0 <= memoria.valor <= 100, f"memória fora da faixa: {memoria.valor}"
+        assert "MICROFONE" in botao_mic["text"], botao_mic["text"]
+        assert "CÂMERA" in botao_cam["text"], botao_cam["text"]
+        assert canvas_reator.find_all(), "o símbolo JARVIS não desenhou nada"
+        print(
+            f"JANELA OK: CPU={cpu.valor:.0f}% MEM={memoria.valor:.0f}% "
+            f"| botões de microfone/câmera presentes | símbolo animado ativo"
+        )
+
+    raiz.after(2000, validar_requisitos_visuais)
+    raiz.after(2500, ui.fechar)
     ui.rodar()
     print("JANELA OK: abriu, animou 2,5s e fechou sem travar")
 

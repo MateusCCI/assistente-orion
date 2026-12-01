@@ -17,14 +17,14 @@ Python 3.12 puro. Sem frameworks. Código autoral.
 | Desconhecido: **perguntar o nome** | `assistente.py` → `verificar_presenca()` | outra pessoa na frente da câmera |
 | **Foto sem perceber** + salvar no **banco de pessoas** | frame corrente da câmera → `BancoDePessoas.adicionar()` | veja `pessoas/` ganhar pasta + `.pgm` |
 | Reconhecer a pessoa **na volta** e chamá-la pelo nome | LBPH retreinado na hora | saia e volte na frente da câmera |
-| Escutar e responder por **voz** | `ouvidos.py` (STT Google) + `boca.py` (TTS) | botão FALAR na janela |
+| Escutar e responder por **voz** | `ouvidos_v2.py` (VAD → STT) + `boca.py` (TTS) | fale com o Orion na janela |
 | **Janela** pra digitar perguntas e ver respostas | `interface.py` (Tkinter) | campo ENVIAR + painel de conversa |
 | **Executar programas** do computador | `habilidades/abrir.py` | "abre a calculadora" |
 | **Pesquisar na internet** | `habilidades/pesquisa.py` (DuckDuckGo + LLM) | "pesquisa buracos negros" |
 | **Criar scripts** (Python, JS...) | `habilidades/scripts.py` | "cria um script que some dois números" |
 | **Só o dono** tem esses direitos | `assistente.py` → `__responder_com_autorizacao()` | visitante pede comando → **negado por voz E na tela em vermelho** |
 | Tudo em **Python + POO** | projeto inteiro (ver tabela de conceitos abaixo) | — |
-| **CPU e MEMÓRIA na tela** | `interface.py` → `__medir()` (psutil) | medidores no painel Sistema |
+| **CPU e MEMÓRIA na tela** | `interface.py` → `MedidorRecurso` (psutil) | medidores no painel direito |
 | **Botões mic e câmera** on/off | `interface.py` → botões + `assistente.alternar_*()` | clique e veja mudar cor |
 | **Símbolo animado estilo JARVIS** | `interface.py` → reator de anéis + waveform | animação no painel esquerdo |
 
@@ -49,6 +49,9 @@ python cadastrar_rosto.py
 python main.py               # janela completa
 python main.py --terminal    # sem janela (texto puro)
 ```
+
+Na janela, os botões `MICROFONE` e `CÂMERA` mostram a **ação**: quando
+estão ativos, o rótulo é `DESLIGAR`; quando inativos, é `LIGAR`.
 
 Flags: `--texto` (digita em vez de falar) · `--sem-voz` (só escrito) ·
 `--eco` (cérebro offline) · `--aberto` (sem frase-senha) · `--terminal`.
@@ -128,7 +131,7 @@ Memoria ──► sessão + diário conversas/AAAA-MM-DD.json (data, hora, falan
 ## Testes
 
 ```bash
-.venv/bin/python -m unittest discover -s testes -t .   # 24 testes
+.venv/bin/python -m unittest discover -s testes -t .   # 43 testes
 .venv/bin/python testes/smoke_janela.py                # abre e fecha a janela
 ```
 Os testes rodam sem internet, sem microfone e sem câmera — tudo com
@@ -140,6 +143,11 @@ login derrubado por cadeira vazia).
 
 - **Fala é DADO, nunca comando.** `AbrirCoisa` só executa dicionário
   permitido; ninguém manda no PC pela voz.
+- **Sessão de comando segue a pessoa.** Se o dono libera e um visitante
+  aparece na câmera, o Orion revoga a autorização antes de deixar qualquer
+  ação passar.
+- **Botão da câmera solta o hardware.** Desligar chama `Camera.parar()`
+  (thread + `release()`); ligar abre uma nova captura.
 - **A foto "sem perceber" é o frame que a câmera já via** — sem flash,
   sem aviso. Requisito cumprido com elegância.
 - **Fila de eventos entre threads.** O Tkinter só é tocado pela própria

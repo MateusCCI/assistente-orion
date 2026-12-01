@@ -24,64 +24,29 @@ class ReconhecedorSenha(ReconhecedorDono):
     Não compara o TIMBRE da voz (isso é o reconhecimento vocal da
     fase 2) — compara o CONTEÚDO da frase. Leve e à prova de demo.
     
-    Usa matching flexível: palavras-chave obrigatórias + opcionais,
-    tolera erros comuns de STT (matheus/mateus, faltando artigos, etc).
+    Compara a frase-senha configurada no `.env`. Tolera pontuação,
+    acentos e letras maiúsculas — mas não aceita pedaço da senha.
     """
 
     PONTUACAO = str.maketrans("", "", ",.!?;:")
 
-    # Palavras-chave que DEVEM aparecer (pelo menos uma forma)
-    PALAVRAS_CHAVE_OBRIGATORIAS = [
-        {"mateus", "matheus", "mathaus", "mathius"},  # nome do dono
-    ]
-    # Palavras que REFORÇAM o match (pelo menos 2 devem aparecer)
-    PALAVRAS_CHAVE_OPCIONAIS = [
-        {"lindo", "linda", "bonito", "bonita"},
-        {"universo", "mundo", "galaxia"},
-        {"mais", "muito", "super", "ultra"},
-        {"e", "eh", "é", "he"},
-        {"o", "a", "um", "uma"},
-    ]
-
     def __init__(self, senha: str):
         self.__senha_original = senha
         self.__senha_normalizada = self.__normalizar(senha)
-        # Extrai tokens da senha original para matching flexível
+        # Token = palavra exigida. A frase-senha é comparada de verdade:
+        # sem nome solto, sem adivinhação por palavra opcional.
         self.__tokens_senha = set(self.__senha_normalizada.split())
 
     def eh_o_dono(self, frase: str) -> bool:
         normalizada = self.__normalizar(frase)
-        tokens_frase = set(normalizada.split())
-        
-        # 1. Match exato (substring) - mais confiável
+        if not self.__tokens_senha:
+            return False
+        # 1) frase completa (ignora pontuação e acentos).
         if self.__senha_normalizada in normalizada:
             return True
-        
-        # 2. Match por tokens obrigatórios (nome do dono)
-        tem_nome = any(
-            any(var in tokens_frase for var in grupo)
-            for grupo in self.PALAVRAS_CHAVE_OBRIGATORIAS
-        )
-        if not tem_nome:
-            return False
-        
-        # 3. Conta palavras-chave opcionais presentes
-        opcionais_encontradas = sum(
-            1 for grupo in self.PALAVRAS_CHAVE_OPCIONAIS
-            if any(var in tokens_frase for var in grupo)
-        )
-        
-        # Precisa de pelo menos 1 palavra opcional + nome (mais tolerante)
-        if opcionais_encontradas >= 1:
-            return True
-            
-        # 4. Fallback: pelo menos 60% dos tokens da senha originais estão na frase
-        if self.__tokens_senha:
-            overlap = len(self.__tokens_senha & tokens_frase)
-            if overlap / len(self.__tokens_senha) >= 0.6:
-                return True
-        
-        return False
+        # 2) todas as palavras da senha foram ditas, em qualquer ordem.
+        tokens_frase = set(normalizada.split())
+        return self.__tokens_senha.issubset(tokens_frase)
 
     @classmethod
     def __normalizar(cls, frase: str) -> str:

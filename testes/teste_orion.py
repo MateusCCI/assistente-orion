@@ -83,6 +83,17 @@ class VisaoFake:
         return np.zeros((200, 200), dtype=np.uint8)
 
 
+class VisaoComEncerrar(VisaoFake):
+    """Visão falsa que anota quando o botão pede para encerrar o hardware."""
+
+    def __init__(self, sequencia: list[str]):
+        super().__init__(sequencia)
+        self.encerrada = False
+
+    def encerrar(self) -> None:
+        self.encerrada = True
+
+
 class CerebroFixo(Cerebro):
     def __init__(self, resposta: str):
         self.__resposta = resposta
@@ -131,6 +142,7 @@ def montar(pasta: Path, visao, cerebro=None, com_dono=False):
     orion = Assistente(
         ouvidos, boca, cerebro, ReconhecedorSenha("orion destravar"),
         roteador, memoria, visao, banco, DONO,
+        fabrica_visao=lambda: visao,
     )
     observador = ObservadorFake()
     orion.adicionar_observador(observador)
@@ -357,6 +369,13 @@ class TesteReconhecedorSenha(unittest.TestCase):
         self.assertTrue(r.eh_o_dono("Orion, destravar!"))
         self.assertFalse(r.eh_o_dono("oi orion"))
 
+    def testa_senha_nao_aceita_pedaco(self):
+        r = ReconhecedorSenha("caçador gigante")
+        self.assertTrue(r.eh_o_dono("caçador gigante"))
+        self.assertTrue(r.eh_o_dono("caçador, gigante!"))
+        self.assertFalse(r.eh_o_dono("caçador"))
+        self.assertFalse(r.eh_o_dono("mateus e"))
+
 
 class TesteMemoria(unittest.TestCase):
     def testa_diario_guarda_data_hora_e_falante(self):
@@ -427,6 +446,35 @@ class TesteAssistenteFacial(unittest.TestCase):
             orion.processar("joão da silva")
             self.assertIn("Prazer, João Da Silva", boca.falas[-1])
             self.assertTrue(banco.existe("João Da Silva"))
+            fotos = list((Path(pasta) / "pessoas" / "joao-da-silva").glob("*.pgm"))
+            self.assertTrue(fotos, "a foto discreta deveria ter sido salva")
+
+    def testa_visitante_volta_e_e_reconhecido(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            orion, boca, banco, _ = montar(
+                Path(pasta), VisaoFake(["desconhecido", "João", "ninguem", "João"])
+            )
+            orion.verificar_presenca()
+            orion.processar("joão")
+            orion.verificar_presenca()   # João ainda na frente (mesma pessoa, sem repetir)
+            orion.verificar_presenca()   # João sai da frente (sem login)
+            orion.verificar_presenca()   # João volta: deve cumprimentar pelo nome
+            self.assertIn("Olá, João", boca.falas[-1])
+            self.assertTrue(banco.existe("João"))
+
+    def testa_visitante_nao_herda_sessao_do_dono(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            orion, boca, banco, _ = montar(
+                Path(pasta), VisaoFake(["ninguem", "joão"]), com_dono=True
+            )
+            banco.adicionar("João", ROSTO)
+            orion.processar("orion destravar")
+            self.assertTrue(orion.liberado)
+            orion.verificar_presenca()   # câmera vê ninguém: dono continua liberado
+            orion.verificar_presenca()   # visitante aparece: sessão deve ser revogada
+            self.assertFalse(orion.liberado)
+            orion.processar("abre a calculadora")
+            self.assertIn("negado", boca.falas[-1])
 
     def testa_visitante_conversa_mas_comando_e_negado(self):
         with tempfile.TemporaryDirectory() as pasta:
@@ -487,6 +535,17 @@ class TesteAssistenteFacial(unittest.TestCase):
             orion.verificar_presenca()
             self.assertEqual(len(boca.falas), 0)
             self.assertTrue(orion.alternar_camera())
+
+    def testa_botao_camera_solta_hardware_e_religa(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            visao = VisaoComEncerrar([DONO])
+            orion, _, _, _ = montar(Path(pasta), visao, com_dono=True)
+            self.assertFalse(orion.alternar_camera())  # desligar devolve False
+            self.assertTrue(visao.encerrada)
+            self.assertFalse(orion.visao_ativa)
+            self.assertTrue(orion.alternar_camera())   # ligar devolve True
+            self.assertTrue(orion.visao_ativa)
+            self.assertTrue(orion.tem_camera)
 
 
     def testa_login_por_senha_nao_e_derrubado_por_cadeira_vazia(self):
