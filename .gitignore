@@ -29,6 +29,8 @@ sessions/
 # Exportação de sessão na raiz: histórico da conversa de build,
 # contém um segredo printado — fica só na máquina do dono (2026-12-01)
 assistente-virtual-tipo-jarvis-em-poo.json
+# Nota de handoff entre sessões paralelas (documenta operação sensível)
+HANDOFF_SESSAO_PARALELA.md
 
 # --- separacao de repositorios (2026-10-30) ---
 node_modules/
