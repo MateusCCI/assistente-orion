@@ -8,7 +8,7 @@ Entrega: 30/11/2026 · Apresentação: 01/12/2026.
 
 - **ABCs** (`Cerebro`, `Habilidade`, `Boca`, `ReconhecedorDono`, `Visao`,
   `ObservadorDoOrion`): contratos didáticos pro professor identificar POO.
-- **Cascata de cérebros** (Chain of Responsibility): Agnes → Gemini → Eco.
+- **Cascata de cérebros** (Chain of Responsibility): NVIDIA/StepFun → Agnes → Gemini → Eco.
   Caminho da Agnes descoberto em 2026-10-28: `api.agnes-ai.com/api/v1`
   (as chaves atuais devolvem "Login expired" — pendência do dono).
   **Atualização 30/11:** as duas pontas responderam nos testes
@@ -38,6 +38,11 @@ Entrega: 30/11/2026 · Apresentação: 01/12/2026.
 - **O nome é chamado, não comando** (30/11): `tirar_o_chamado()` no
   roteador remove "Orion," do começo da frase. Sem isso, as habilidades
   que comparam a PRIMEIRA palavra recusavam "Orion, abre a calculadora".
+- **Câmera é login facial persistente** (01/12): o rosto do dono libera
+  e a sessão continua até `travar`/`bloquear`, `tchau`, desligar a câmera
+  ou 2 minutos sem ver o dono. O aviso de "rosto reconhecido" não repete.
+- **Microfone sem reconhecimento guarda áudio local** (01/12): trecho vai
+  para `conversas/debug_voz/` e o painel mostra `NÃO RECONHECI`.
 - **Câmera tem que ser solta** (30/11): `Camera.parar()` usa Event +
   join antes de `release()`; `Assistente.encerrar()` (idempotente) chama
   isso. Sem o join, o Python abortava ao fechar (`exit=134`,
@@ -65,7 +70,7 @@ source .venv/bin/activate
 python main.py                      # janela completa (padrão)
 python main.py --texto --eco --sem-voz --terminal   # núcleo sem rede/mic
 python cadastrar_rosto.py           # cadastro do dono (uma vez)
-python -m unittest discover -s testes -t .          # 53 testes
+python -m unittest discover -s testes -t .          # 56 testes
 python testes/smoke_janela.py       # janela abre/fecha sozinha
 python main.py --vad webrtc         # troca o detector de fala
 ```

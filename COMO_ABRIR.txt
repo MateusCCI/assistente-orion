@@ -81,6 +81,9 @@ Assim voce sabe se errou na transcricao ou na resposta.
 
 Permissoes:
 - rosto do dono libera comandos sem senha
+- a sessao facial continua mesmo se a camera parar de ver voce
+- depois de 2 minutos sem ver seu rosto, o Orion bloqueia
+- para travar na hora: diga travar, bloquear ou lock
 - frase-senha funciona quando a camera nao ve o dono
 - visitante identificado pode hora, pesquisa, clima e cotacao
 - visitante identificado NAO pode abrir programas, criar scripts ou tocar musica

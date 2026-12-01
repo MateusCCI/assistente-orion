@@ -32,6 +32,11 @@ AGNES_API_KEY = os.getenv("AGNES_API_KEY", "")
 AGNES_BASE_URL = os.getenv("AGNES_BASE_URL", "https://apihub.agnes-ai.com/v1")
 AGNES_MODELO = os.getenv("AGNES_MODELO", "agnes-2.5-flash")
 
+# Cérebro NVIDIA (StepFun) — agora é o PRIMEIRO da cascata quando existe chave.
+NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "")
+NVIDIA_BASE_URL = os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
+NVIDIA_MODELO = os.getenv("NVIDIA_MODELO", "stepfun-ai/step-5-preview")
+
 # A chave gratuita do Gemini vem de https://aistudio.google.com/apikey
 # (reconhecível pelo prefixo AIza — outros formatos são rejeitados)
 API_KEY = os.getenv("ORION_API_KEY", "")

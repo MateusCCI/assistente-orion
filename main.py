@@ -17,6 +17,9 @@ from orion.config import (
     API_KEY,
     BOCA_PREFERIDA,
     MODELO_GEMINI,
+    NVIDIA_API_KEY,
+    NVIDIA_BASE_URL,
+    NVIDIA_MODELO,
     NOME_DO_DONO,
     PASTA_CONVERSAS,
     PASTA_PESSOAS,
@@ -58,6 +61,9 @@ def montar_assistente(texto: bool, sem_voz: bool, eco: bool, aberto: bool,
 
     cerebro = criar_cerebro(
         {
+            "nvidia_api_key": "" if eco else NVIDIA_API_KEY,
+            "nvidia_base_url": NVIDIA_BASE_URL,
+            "nvidia_modelo": NVIDIA_MODELO,
             "agnes_api_key": "" if eco else AGNES_API_KEY,
             "agnes_base_url": AGNES_BASE_URL,
             "agnes_modelo": AGNES_MODELO,

@@ -1024,12 +1024,15 @@ class InterfaceOrion(ObservadorDoOrion):
         self.__desenhar_avatar(quem, ACCENT_EMERALD if e_dono else ACCENT_BLUE)
         self.__label_usuario.config(
             text=quem, fg=TEXT_PRIMARY)
+        texto_presenca = (
+            "Dono autenticado · acesso liberado"
+            if e_dono and self.__orion.liberado else
+            "Dono reconhecido · autentique-se para comandar"
+            if e_dono else
+            "Visitante reconhecido · comandos públicos liberados"
+        )
         self.__label_presenca.config(
-            text=(
-                "Dono reconhecido · autentique-se para comandar"
-                if e_dono else
-                "Visitante reconhecido · comandos bloqueados"
-            ),
+            text=texto_presenca,
             fg=ACCENT_EMERALD if e_dono else ACCENT_BLUE,
         )
 

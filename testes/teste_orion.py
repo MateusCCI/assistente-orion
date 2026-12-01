@@ -311,6 +311,27 @@ class TesteCerebroEmCascata(unittest.TestCase):
         cascata = CerebroEmCascata([CerebroQueFalha()])
         self.assertIn("Não consegui pensar", cascata.responder("oi", []))
 
+    def testa_nvidia_fica_em_primeiro_na_cascata(self):
+        from orion.cerebro import NvidiaCerebro, criar_cerebro
+
+        cerebro = criar_cerebro({
+            "nvidia_api_key": "chave-falsa-de-teste",
+            "nvidia_base_url": "https://integrate.api.nvidia.com/v1",
+            "nvidia_modelo": "stepfun-ai/step-5-preview",
+            "agnes_api_key": "chave-falsa-agnes",
+            "agnes_base_url": "https://apihub.agnes-ai.com/v1",
+            "agnes_modelo": "agnes-2.5-flash",
+            "gemini_api_key": "",
+            "gemini_modelo": "gemini-flash-lite-latest",
+            "personalidade": "teste",
+        })
+        cerebros = cerebro._CerebroEmCascata__cerebros
+        self.assertIsInstance(cerebros[0], NvidiaCerebro)
+        self.assertEqual(
+            cerebros[0]._NvidiaCerebro__modelo,
+            "stepfun-ai/step-5-preview",
+        )
+
 
 class TesteHabilidadesNovas(unittest.TestCase):
     def testa_pesquisa_resume(self):
@@ -734,8 +755,7 @@ class TesteAssistenteFacial(unittest.TestCase):
             self.assertIn("Hoje é", boca.falas[-1])
 
     def testa_rosto_libera_e_senha_persiste_fora_da_camera(self):
-        """Rosto do dono libera a sessão; quando ele sai, o login facial cai.
-        A frase-senha é o plano B e continua ativa mesmo com cadeira vazia."""
+        """Rosto libera sessão persistente; senha funciona fora da câmera."""
         with tempfile.TemporaryDirectory() as pasta:
             orion, boca, _, _ = montar(
                 Path(pasta), VisaoFake([DONO, "ninguem", "ninguem"]), com_dono=True
@@ -744,9 +764,9 @@ class TesteAssistenteFacial(unittest.TestCase):
             orion.verificar_presenca()
             self.assertTrue(orion.liberado)
 
-            # Dono sai: a sessão liberada pelo rosto cai.
+            # Dono sai: a sessão facial NÃO cai na hora (aguarda 2 minutos).
             orion.verificar_presenca()
-            self.assertFalse(orion.liberado)
+            self.assertTrue(orion.liberado)
 
             # Sem câmera, a frase-senha continua funcionando (plano B).
             orion.processar("orion destravar")
@@ -766,6 +786,32 @@ class TesteAssistenteFacial(unittest.TestCase):
             ]
             self.assertTrue(any(msg in boca.falas[-1] for msg in mensagens_validas),
                            f"Mensagem inesperada: {boca.falas[-1]}")
+
+    def testa_sessao_facial_expira_em_dois_minutos(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            orion, boca, _, _ = montar(
+                Path(pasta), VisaoFake([DONO, "ninguem", "ninguem"]), com_dono=True
+            )
+            orion.verificar_presenca()
+            self.assertTrue(orion.liberado)
+
+            # Simula 2 minutos e 1 segundo sem ver o dono.
+            orion._Assistente__ultimo_reconhecimento_rosto = (
+                orion._Assistente__agora() - 121
+            )
+            orion.verificar_presenca()
+            self.assertFalse(orion.liberado)
+            self.assertIn("expirada", boca.falas[-1].lower())
+
+    def testa_nao_repete_aviso_de_rosto_reconhecido(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            orion, boca, _, _ = montar(
+                Path(pasta), VisaoFake([DONO, DONO]), com_dono=True
+            )
+            orion.verificar_presenca()
+            orion.verificar_presenca()
+            avisos = [f for f in boca.falas if "Rosto reconhecido" in f]
+            self.assertEqual(len(avisos), 1)
 
 
 if __name__ == "__main__":

@@ -52,6 +52,48 @@ class AgnesCerebro(Cerebro):
         ]
 
 
+class NvidiaCerebro(Cerebro):
+    """Cérebro da plataforma NVIDIA (NIM), compatível com OpenAI.
+
+    O StepFun responde bem perguntas que exigem pesquisa na web, então
+    ele entra na frente da cascata quando `NVIDIA_API_KEY` existe.
+    """
+
+    def __init__(self, api_key: str, base_url: str, modelo: str, personalidade: str):
+        from openai import OpenAI
+
+        self.__cliente = OpenAI(api_key=api_key, base_url=base_url)
+        self.__modelo = modelo
+        self.__personalidade = personalidade
+
+    def responder(self, pergunta: str, historico: list[dict]) -> str:
+        resposta = self.__cliente.chat.completions.create(
+            model=self.__modelo,
+            messages=[
+                {"role": "system", "content": self.__personalidade},
+                *self.__historico_para_api(historico),
+                {"role": "user", "content": pergunta},
+            ],
+            # O Step 5 Preview usa uma parte dos tokens para raciocinar.
+            # Com 300 ele às vezes acabava o espaço antes da resposta final.
+            max_tokens=900,
+        )
+        conteudo = getattr(resposta.choices[0].message, "content", None)
+        if not (conteudo or "").strip():
+            # Sem texto final, o cérebro não serviu: levanta erro para a
+            # cascata tentar Agnes/Gemini em vez de travar a resposta.
+            raise RuntimeError("NVIDIA devolveu apenas raciocínio, sem resposta final.")
+        return conteudo.strip()
+
+    @staticmethod
+    def __historico_para_api(historico: list[dict]) -> list[dict]:
+        return [
+            {"role": "assistant" if fala["quem"] == "orion" else "user",
+             "content": fala["texto"]}
+            for fala in historico[-8:]
+        ]
+
+
 class GeminiCerebro(Cerebro):
     """Cérebro online do Google. O import é atrasado: a biblioteca só
     entra na memória quando este cérebro é usado de verdade."""
@@ -131,12 +173,20 @@ class CerebroEmCascata(Cerebro):
 def criar_cerebro(config: dict) -> Cerebro:
     """Fábrica: monta a cascata com os cérebros que têm chave.
 
-    A chave do Gemini tem dois formatos conhecidos: as antigas começam
-    com 'AIza' e as novas (chaves de API do Gemini) com 'AQ.'. Qualquer
-    um dos dois entra na cascata — se a chave estiver errada, quem avisa
-    é a própria cascata, tentando e caindo pro próximo cérebro.
+    Ordem atual: NVIDIA/StepFun → Agnes → Gemini → Eco. A NVIDIA é a
+    principal quando existe chave. O Eco nunca falta — é o último plano.
     """
     cerebros: list[Cerebro] = []
+    # NVIDIA/StepFun primeiro: é o cérebro principal escolhido pelo dono.
+    if config.get("nvidia_api_key"):
+        cerebros.append(
+            NvidiaCerebro(
+                config["nvidia_api_key"],
+                config["nvidia_base_url"],
+                config["nvidia_modelo"],
+                config["personalidade"],
+            )
+        )
     if config.get("agnes_api_key"):
         cerebros.append(
             AgnesCerebro(

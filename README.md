@@ -66,8 +66,10 @@ Se ele estiver cortando frase, fale pausando cerca de 1 segundo no fim. Se estiv
 entendendo errado, teste `python main.py --stt google` quando houver internet.
 
 Na janela, o painel **DIAGNÓSTICO DE VOZ** mostra `OUVINDO`, `TRANSCREVENDO`,
-`FRASE RECONHECIDA` e `RESPONDENDO`. Se a frase vier errada, o problema é
-transcrição; se vier certa e a ação estiver errada, o problema é compreensão.
+`FRASE RECONHECIDA`, `NÃO RECONHECI`, `FALHA NA TRANSCRIÇÃO` e `RESPONDENDO`.
+Se a frase vier errada, o problema é transcrição; se vier certa e a ação
+estiver errada, o problema é compreensão. Quando ele não reconhece, o áudio
+é salvo em `conversas/debug_voz/ultimo_sem_reconhecimento.wav`.
 
 ## Memória (o Orion lembra entre sessões)
 
@@ -79,10 +81,12 @@ contexto — é assim que ele lembra de fatos contados em dias anteriores.
 ## Cérebros (o Orion nunca fica mudo)
 
 ```
-Agnes ──falha──► Gemini ──falha──► Eco (offline)
+NVIDIA/StepFun ──falha──► Agnes ──falha──► Gemini ──falha──► Eco (offline)
 ```
 `CerebroEmCascata` (Chain of Responsibility) tenta um a um. As chaves
-vivem no `.env` (fora do git). A chave da Gemini começa com `AIza`
+vivem no `.env` (fora do git). A NVIDIA é a principal quando existe
+`NVIDIA_API_KEY`; o modelo padrão é `stepfun-ai/step-5-preview`.
+A chave da Gemini começa com `AIza`
 (formato antigo) ou `AQ.` (formato novo) — pegue em
 aistudio.google.com/apikey; a da Agnes é a da plataforma de mesmo nome
 — ajuste `AGNES_BASE_URL`/`AGNES_MODELO` lá se mudar. O modelo do Gemini
@@ -162,7 +166,7 @@ Na janela, o painel `DIAGNÓSTICO DE VOZ` mostra `OUVINDO`, `TRANSCREVENDO`,
 ## Testes
 
 ```bash
-.venv/bin/python -m unittest discover -s testes -t .   # 53 testes
+.venv/bin/python -m unittest discover -s testes -t .   # 56 testes
 .venv/bin/python testes/smoke_janela.py                # abre e fecha a janela
 ```
 Os testes rodam sem internet, sem microfone e sem câmera — tudo com

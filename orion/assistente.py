@@ -5,6 +5,7 @@ visão, banco, roteador, memória) — por isso os testes conseguem
 montar um Orion inteiro com peças falsas, sem áudio e sem câmera.
 """
 import threading
+import time
 from abc import ABC, abstractmethod
 
 from .banco_pessoas import BancoDePessoas
@@ -15,6 +16,8 @@ from .ouvidos import Ouvidos
 from .reconhecedor import ReconhecedorDono
 from .roteador import Roteador
 from .visao import Visao, VisaoCega, criar_visao
+
+TEMPO_SEM_ROSTO_PARA_TRAVAR = 120.0
 
 DESPEDIDAS = {
     "tchau", "tchau orion", "até logo", "ate logo", "até mais", "ate mais",
@@ -47,6 +50,7 @@ class Assistente:
         banco: BancoDePessoas,
         nome_do_dono: str,
         fabrica_visao=None,
+        relogio=None,
     ):
         self.__ouvidos = ouvidos
         self.__boca = boca
@@ -63,10 +67,13 @@ class Assistente:
         # testes, ela devolve uma visão falsa — injeção de dependência.
         self.__fabrica_visao = fabrica_visao or (lambda: criar_visao(self.__banco))
         self.__dono = nome_do_dono
+        self.__agora = relogio or time.monotonic
         self.__observadores: list[ObservadorDoOrion] = []
         self.__quem: str | None = None
         self.__vista: str | None = None
         self.__liberado = False
+        self.__liberado_por_rosto = False
+        self.__ultimo_reconhecimento_rosto: float | None = None
         self.__login_por_senha = False
         self.__aguardando_nome = False
         self.__nivel_mic = 0.0
@@ -261,13 +268,50 @@ class Assistente:
 
     # ---------------- presença (a janela chama no ticker) ----------------
 
+    def __sessao_facial_expirada(self) -> bool:
+        if not self.__liberado_por_rosto:
+            return False
+        if self.__ultimo_reconhecimento_rosto is None:
+            return False
+        return (
+            self.__agora() - self.__ultimo_reconhecimento_rosto
+            > TEMPO_SEM_ROSTO_PARA_TRAVAR
+        )
+
+    def __travar_sessao_facial_expirada(self) -> None:
+        self.__liberado = False
+        self.__liberado_por_rosto = False
+        self.__ultimo_reconhecimento_rosto = None
+        self.__quem = None
+        self.__vista = None
+        self.__aguardando_nome = False
+        self.__emitir("presenca", quem=None)
+        self.__falar("Sessão expirada. Me mostre seu rosto ou diga a frase de destravar.")
+
+    def __renovar_sessao_facial(self, identidade: str) -> None:
+        self.__liberado = True
+        self.__liberado_por_rosto = True
+        self.__login_por_senha = False
+        self.__ultimo_reconhecimento_rosto = self.__agora()
+        if self.__quem != identidade:
+            self.__quem = identidade
+            self.__vista = identidade
+
     def verificar_presenca(self) -> None:
-        """Câmera só serve pra saber QUEM está na frente (pra chamar pelo nome).
-        NÃO controla login/logout — isso é só pela senha.
+        """Câmera serve pra saber QUEM está na frente e manter a sessão facial.
+
+        Regra do dono: o rosto libera uma vez e a sessão continua até
+        travar, despedir, desligar a câmera ou passar 2 minutos sem vê-lo.
         """
         if not self.__visao_ativa:
             return
         identidade = self.__visao.identificar()
+
+        # Tempo sem ver o rosto estourou: trava antes de qualquer coisa.
+        if self.__sessao_facial_expirada():
+            self.__travar_sessao_facial_expirada()
+            return
+
         if identidade == "desconhecido":
             self.__vista = "desconhecido"
             self.__emitir("presenca", quem="desconhecido")
@@ -276,48 +320,39 @@ class Assistente:
                 self.__quem = None
                 self.__falar("Vejo alguém que ainda não conheço. Como se chama?")
             return
+
         if identidade in ("ninguem", "sem_visao"):
             self.__vista = None
             self.__aguardando_nome = False
-            # Visitante sai: a identificação some. Dono liberado por SENHA
-            # continua (modo SO: a sessão travada por senha não cai com
-            # cadeira vazia); dono liberado pelo ROSTO sai do login.
+            # Sessão facial continua ativa durante os 2 minutos de folga.
             if not self.__liberado:
-                self.__quem = None
-            elif not self.__login_por_senha:
-                self.__liberado = False
                 self.__quem = None
             self.__emitir("presenca", quem=None)
             return
-        if identidade == self.__quem and not self.__liberado:
-            # Mesma pessoa ainda na frente: se for o dono, o rosto LIBERA.
-            if self.__banco.eh_dono(identidade):
-                self.__liberado = True
-                self.__login_por_senha = False
-                self.__falar(f"Rosto reconhecido, {identidade}. Acesso liberado.")
-            return
-        if identidade == self.__quem:
-            return
-        self.__vista = identidade
-        self.__aguardando_nome = False
-        pessoa_anterior = self.__quem
-        self.__quem = identidade
 
         if self.__banco.eh_dono(identidade):
             ja_estava_liberado = self.__liberado
-            self.__liberado = True
-            self.__login_por_senha = False
+            self.__renovar_sessao_facial(identidade)
             self.__emitir("presenca", quem=identidade)
+            # Só fala na transição: nunca repete "rosto reconhecido" a cada tick.
             if not ja_estava_liberado:
                 self.__falar(f"Rosto reconhecido, {identidade}. Acesso liberado.")
             return
 
+        if identidade == self.__quem:
+            return
+
         # Visitante conhecido: conversa liberada, ações confidenciais não.
+        pessoa_anterior = self.__quem
+        self.__quem = identidade
+        self.__vista = identidade
         if (
             self.__liberado
             and (pessoa_anterior is None or self.__banco.eh_dono(pessoa_anterior))
         ):
             self.__liberado = False
+            self.__liberado_por_rosto = False
+            self.__ultimo_reconhecimento_rosto = None
         self.__login_por_senha = False
         self.__emitir("presenca", quem=identidade)
         self.__falar(
@@ -341,6 +376,8 @@ class Assistente:
             quem_saiu = self.__quem
             self.__quem = None
             self.__liberado = False
+            self.__liberado_por_rosto = False
+            self.__ultimo_reconhecimento_rosto = None
             self.__login_por_senha = False
             self.__aguardando_nome = False
             self.__memoria.lembrar(quem_saiu or "alguém", frase)
@@ -351,6 +388,8 @@ class Assistente:
         # Comando explícito de travar
         if frase.lower().strip() in ("travar", "bloquear", "lock"):
             self.__liberado = False
+            self.__liberado_por_rosto = False
+            self.__ultimo_reconhecimento_rosto = None
             self.__login_por_senha = False
             self.__falar("Sistema travado. Diga a frase de destravar pra liberar.")
             self.__emitir("estado", valor="dormindo")
@@ -380,6 +419,8 @@ class Assistente:
                 return
 
             self.__liberado = True
+            self.__liberado_por_rosto = False
+            self.__ultimo_reconhecimento_rosto = None
             self.__login_por_senha = True
             self.__aguardando_nome = False
             if not (self.__quem and self.__banco.eh_dono(self.__quem)):

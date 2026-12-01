@@ -340,9 +340,14 @@ class OuvidosV2:
                 continue
 
     def __transcrever_frase(self, audio_data: bytes) -> None:
-        """Transcreve áudio completo da frase."""
+        """Transcreve áudio completo da frase.
+
+        Se não reconhecer, guarda uma cópia local do áudio para você
+        ouvir e descobrir se o problema é ruído, volume ou modelo.
+        """
         self.__notificar_estado("transcrevendo")
         if not self.__stt_backend or not self.__stt_backend.is_available():
+            self.__salvar_audio_debug(audio_data)
             self.__notificar_estado("sem_reconhecimento")
             return
 
@@ -351,10 +356,12 @@ class OuvidosV2:
             self.__salvar_wav(f.name, audio_data)
             temp_path = f.name
 
+        texto = ""
         try:
             with self.__stt_lock:
                 texto = self.__stt_backend.transcribe(temp_path)
         except Exception:
+            self.__salvar_audio_debug(audio_data)
             self.__notificar_estado("erro_transcricao")
             return
         finally:
@@ -365,12 +372,26 @@ class OuvidosV2:
 
         texto = (texto or "").strip()
         if not texto:
+            self.__salvar_audio_debug(audio_data)
             self.__notificar_estado("sem_reconhecimento")
             return
 
         self.__notificar_estado("reconhecido")
         if self.__ao_frase:
             self.__ao_frase(texto)
+
+    def __salvar_audio_debug(self, audio_data: bytes) -> None:
+        """Guarda o último trecho não reconhecido (local, fora do git)."""
+        try:
+            from .config import RAIZ
+
+            pasta = RAIZ / "conversas" / "debug_voz"
+            pasta.mkdir(parents=True, exist_ok=True)
+            arquivo = pasta / "ultimo_sem_reconhecimento.wav"
+            self.__salvar_wav(str(arquivo), audio_data)
+            print("(voz: trecho não reconhecido salvo em conversas/debug_voz/)")
+        except Exception:
+            pass
 
     @staticmethod
     def __calcular_rms(data: bytes) -> float:

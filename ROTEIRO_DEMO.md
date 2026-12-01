@@ -41,7 +41,7 @@ python main.py
 
 | # | Você faz | O que o professor vê | Requisito atendido |
 |---|----------|----------------------|--------------------|
-| 1 | Apareça na frente da câmera | "Rosto reconhecido, Mateus. Acesso liberado." | Reconhece o dono pelo nome e libera |
+| 1 | Apareça na frente da câmera | "Rosto reconhecido, Mateus. Acesso liberado." | Rosto libera sessão persistente (2 min) |
 | 1b | (se não estiver na câmera) diga a frase do `.env` | "Às ordens, Mateus. Sistema liberado." | Autenticação por senha |
 | 2 | Diz a frase de destravar | "Às ordens, Mateus. Sistema liberado." | Autenticação |
 | 3 | **Chama alguém da sala** pra frente da câmera | "Olá, Fulano. Podemos conversar, mas comandos aqui são direito só do Mateus." | Desconhecido: pergunta o nome |

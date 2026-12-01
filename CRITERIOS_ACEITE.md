@@ -27,6 +27,8 @@ o que depende de hardware/ humano está marcado como **manual**.
 | Janela para digitar e ver respostas | `orion/interface.py`: campo de texto, botão `ENVIAR`, painel `CANAL DE COMUNICAÇÃO` | ✅ `smoke_janela.py` abre a interface |
 | Interface nunca congela | `Assistente` processa em thread; `InterfaceOrion` consome eventos por fila | ✅ suíte completa + `smoke_janela.py` |
 | Diagnóstico de voz | Painel `DIAGNÓSTICO DE VOZ`: mostra estado da transcrição e frase reconhecida antes da resposta | ✅ `smoke_janela.py` + `TesteDiagnosticoDeVoz` |
+| Sessão facial persistente | Rosto libera e mantém até travar/despedir/desligar câmera ou 2 min sem ver o dono | ✅ `testa_sessao_facial_expira_em_dois_minutos` |
+| Sem spam de reconhecimento | Aviso “Rosto reconhecido” só na transição | ✅ `testa_nao_repete_aviso_de_rosto_reconhecido` |
 
 Observação honesta: a fala real **não é provada por teste automático** porque depende de microfone, som e voz humana. O teste automatizado prova a lógica com peças falsas (injeção de dependência).
 
@@ -68,4 +70,4 @@ Manual para apresentação: dono diz a frase do `.env` → comando passa. Visita
 | Botão ativar/desativar câmera | `CÂMERA` + `Assistente.alternar_camera()` | ✅ `testa_botao_camera_solta_hardware_e_religa` |
 | Símbolo animado estilo JARVIS | `ReatorJarvis` no painel esquerdo | ✅ `smoke_janela.py` verifica itens desenhados |
 
-Estado da validação automática: **53 testes unitários** + teste de janela.
+Estado da validação automática: **56 testes unitários** + teste de janela.
