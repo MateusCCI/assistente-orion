@@ -294,6 +294,8 @@ class FasterWhisperSTT(STTBackend):
         self.model = model or os.getenv("ORION_STT_MODELO", "base")
         self.language = language
         self.device = device
+        self._prompt = os.getenv("ORION_FW_PROMPT", "").strip() or None
+        self._depurar = os.getenv("ORION_FW_DEBUG") == "1"
         self._model = None
         self._init_model()
 
@@ -322,7 +324,8 @@ class FasterWhisperSTT(STTBackend):
             import wave
             import numpy as np
 
-            print("[FW] opening wav", flush=True)
+            if self._depurar:
+                print("[FW] opening wav", flush=True)
             with wave.open(audio_file, "rb") as wf:
                 if wf.getnchannels() != 1 or wf.getsampwidth() != 2:
                     return ""
@@ -335,7 +338,11 @@ class FasterWhisperSTT(STTBackend):
             audio = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
             segments, _ = self._model.transcribe(
-                audio, language=self.language, beam_size=5
+                audio,
+                language=self.language,
+                beam_size=5,
+                vad_filter=True,
+                initial_prompt=self._prompt,
             )
             return " ".join(s.text for s in segments).strip()
         except Exception:
