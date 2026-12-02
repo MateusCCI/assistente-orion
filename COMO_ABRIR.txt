@@ -65,14 +65,15 @@ Combinacoes uteis:
 
 6.1) Ajustar o audio sem editar codigo
 --------------------------------------
+  A transcricao padrao agora é GOOGLE ONLINE.
   python main.py --vad webrtc      (detector de fala: simple|webrtc|silero)
-  python main.py --stt vosk        (transcricao: auto|vosk|google|faster-whisper)
-  python main.py --stt google      (reconhecimento online, geralmente mais preciso)
+  python main.py --stt auto        (cascata: Google -> Faster-Whisper -> Vosk)
+  python main.py --stt google      (reconhecimento online, padrao atual)
+  python main.py --stt vosk        (offline)
   python main.py --wake porcupine  (precisa de PORCUPINE_ACCESS_KEY no .env)
 
-No modo auto, a transcricao tenta: Google -> Faster-Whisper -> Vosk.
 Se o Orion cortar a frase, faça uma pausa de cerca de 1 segundo no final.
-Se entender errado, teste --stt google (com internet).
+Se entender errado e estiver offline, use --stt vosk.
 
 Na janela, use o botao DIAGNOSTICO para ver:
 - OUVIDO/TRANSCREVENDO/FRASE RECONHECIDA
@@ -109,7 +110,7 @@ As vozes roboticas (espeak-ng e Google TTS) foram removidas em 30/11.
 ---------
 .venv/bin/python -m unittest discover -s testes -t .
 Para testar só a voz no terminal:
-.venv/bin/python main.py --testar-voz --stt google
+.venv/bin/python main.py --testar-voz
 Para testar a digitação dentro da janela:
 .venv/bin/python testes/smoke_janela.py
 

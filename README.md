@@ -61,9 +61,15 @@ Ajuste fino do áudio (sem editar código):
 `--stt auto|vosk|google|faster-whisper` (transcrição) ·
 `--wake porcupine` (só com `PORCUPINE_ACCESS_KEY` no `.env`).
 
-No modo `--stt auto`, o Orion tenta uma cascata: **Google → Faster-Whisper → Vosk**.
-Se ele estiver cortando frase, fale pausando cerca de 1 segundo no fim. Se estiver
-entendendo errado, teste `python main.py --stt google` quando houver internet.
+O transcridor padrão agora é **Google online**. Se precisar trocar, use:
+
+```bash
+python main.py --stt auto          # Google → Faster-Whisper → Vosk
+python main.py --stt vosk          # offline
+python main.py --stt faster-whisper
+```
+
+Se ele estiver cortando frase, fale pausando cerca de 1 segundo no fim.
 
 Na janela, o painel **DIAGNÓSTICO DE VOZ** mostra `OUVINDO`, `TRANSCREVENDO`,
 `FRASE RECONHECIDA`, `NÃO RECONHECI`, `FALHA NA TRANSCRIÇÃO` e `RESPONDENDO`.
@@ -76,7 +82,7 @@ estiver errada, o problema é compreensão. Quando ele não reconhece, o áudio
 Para testar só a voz, sem janela nem cérebro:
 
 ```bash
-python main.py --testar-voz --stt google
+python main.py --testar-voz
 ```
 
 Se sua voz estiver baixa, o Orion agora aplica ganho automático antes da

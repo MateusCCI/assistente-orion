@@ -195,9 +195,9 @@ def main() -> None:
     parser.add_argument("--vad", default="auto",
                         choices=["auto", "simple", "webrtc", "silero"],
                         help="detector de fala (padrao: auto)")
-    parser.add_argument("--stt", default="auto",
+    parser.add_argument("--stt", default="google",
                         choices=["auto", "vosk", "google", "faster-whisper"],
-                        help="motor de transcricao (padrao: auto = cascata)")
+                        help="motor de transcricao (padrao: google)")
     parser.add_argument("--wake", default="auto", choices=["auto", "porcupine"],
                         help="wake word (precisa de PORCUPINE_ACCESS_KEY)")
     args = parser.parse_args()
